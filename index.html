@@ -608,6 +608,7 @@
         <div class="card-head"><span>Backup</span></div>
         <div class="card-meta">Your data lives only in this browser. Export a backup to keep it safe or move it to another device; restore adds it back without duplicating anything.</div>
         <div class="card-meta" id="lastBackup" style="margin-top:8px"></div>
+        <div class="card-meta" style="margin-top:4px">App version 4</div>
         <button class="primary" id="exportBtn">Export backup</button>
         <button class="primary secondary" id="importBtn">Restore from backup</button>
         <!-- No "accept" filter: iPhone greys out .json files with one. The file is checked after you pick it. -->
@@ -2155,7 +2156,9 @@
 
     // Offline support (only when served from a web address, not a local file)
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('sw.js');
+      // updateViaCache 'none': always check GitHub for a new sw.js
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+        .then(reg => reg.update());
     }
   </script>
 </body>

@@ -1,7 +1,7 @@
 // Service worker: keeps the app working offline (e.g. no signal in the gym).
 // Pages try the network first so updates show up; if offline, the saved copy is used.
 // Change CACHE when you publish a new version, so old copies get cleared.
-const CACHE = 'lifts-v3';
+const CACHE = 'lifts-v4';
 const FILES = [
   './',
   './index.html',
@@ -29,7 +29,8 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    fetch(event.request)
+    // 'no-cache' asks GitHub for a fresh copy instead of reusing the phone's saved one
+    fetch(event.request, { cache: 'no-cache' })
       .then(response => {
         const copy = response.clone();
         caches.open(CACHE).then(cache => cache.put(event.request, copy));
