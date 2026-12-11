@@ -608,7 +608,7 @@
         <div class="card-head"><span>Backup</span></div>
         <div class="card-meta">Your data lives only in this browser. Export a backup to keep it safe or move it to another device; restore adds it back without duplicating anything.</div>
         <div class="card-meta" id="lastBackup" style="margin-top:8px"></div>
-        <div class="card-meta" style="margin-top:4px">App version 4</div>
+        <div class="card-meta" style="margin-top:4px">App version 5</div>
         <button class="primary" id="exportBtn">Export backup</button>
         <button class="primary secondary" id="importBtn">Restore from backup</button>
         <!-- No "accept" filter: iPhone greys out .json files with one. The file is checked after you pick it. -->
@@ -2073,7 +2073,8 @@
         .replace(/\\'[0-9a-f]{2}/gi, ' ')      // rich-text escaped characters
         .replace(/\\[a-z]+-?\d* ?/gi, ' ');   // rich-text formatting words
       const found = {};
-      const re = /(\d{4}-\d{2}-\d{2})[\s"',:;=|]*?(\d{2,3}(?:\.\d+)?)(?!\d|-)/g;
+      // A day name may sit between them, as in "2026-12-09 | Wed | 179.4"
+      const re = /(\d{4}-\d{2}-\d{2})[\s"',:;=|]*?(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?[\s"',:;=|]*)?(\d{2,3}(?:\.\d+)?)(?!\d|-)/gi;
       let m;
       while ((m = re.exec(clean))) {
         const w = Number(m[2]);
