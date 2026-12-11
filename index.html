@@ -610,7 +610,8 @@
         <div class="card-meta" id="lastBackup" style="margin-top:8px"></div>
         <button class="primary" id="exportBtn">Export backup</button>
         <button class="primary secondary" id="importBtn">Restore from backup</button>
-        <input type="file" id="importFile" accept=".json,application/json" hidden>
+        <!-- No "accept" filter: iPhone greys out .json files with one. The file is checked after you pick it. -->
+        <input type="file" id="importFile" hidden>
       </section>
     </section>
   </main>

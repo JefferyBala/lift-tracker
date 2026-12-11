@@ -1,7 +1,7 @@
 // Service worker: keeps the app working offline (e.g. no signal in the gym).
 // Pages try the network first so updates show up; if offline, the saved copy is used.
 // Change CACHE when you publish a new version, so old copies get cleared.
-const CACHE = 'lifts-v1';
+const CACHE = 'lifts-v2';
 const FILES = [
   './',
   './index.html',
