@@ -1,0 +1,2135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page scale properly on phones -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <!-- Install on your phone: home-screen icon, full screen, offline -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Lifts">
+  <title>Lift Tracker</title>
+
+  <style>
+    /* ============================================================
+       COLORS & BASICS (dark theme)
+       ============================================================ */
+    :root {
+      color-scheme: dark;          /* makes the native date picker dark too */
+      --bg: #000;
+      --card: #1c1c1e;
+      --field: #2c2c2e;
+      --line: #38383a;
+      --text: #fff;
+      --muted: #8e8e93;
+      --blue: #0a84ff;
+      --orange: #ff9f0a;
+      --red: #ff453a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 17px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    main {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 0 14px 190px;       /* bottom space so the tab bar and rest timer never cover content */
+    }
+
+    button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; }
+    /* 16px+ font on inputs stops iPhones from zooming in when you tap them */
+    input, select, textarea { font: inherit; font-size: 1.05rem; color: var(--text); }
+
+    .card {
+      background: var(--card);
+      border-radius: 22px;
+      padding: 18px 16px;
+      margin-top: 16px;
+    }
+
+    /* ============================================================
+       TOP BAR: date · duration · today
+       ============================================================ */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: calc(12px + env(safe-area-inset-top)) 0 10px;   /* clears the notch when installed */
+      background: var(--bg);
+    }
+
+    .date-pill {
+      background: var(--card);
+      border: none;
+      border-radius: 999px;
+      padding: 10px 14px;
+      min-height: 48px;
+      width: 150px;
+      font-size: 0.95rem;
+    }
+
+    .duration { text-align: center; }
+    .duration .label { color: var(--muted); font-size: 0.8rem; }
+    .duration .time  { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .round-btn {
+      background: var(--blue);
+      border-radius: 999px;
+      min-width: 56px;
+      min-height: 48px;
+      padding: 0 14px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    /* ============================================================
+       WORKOUT CARD (title + notes)
+       ============================================================ */
+    .workout-title { font-size: 1.5rem; font-weight: 800; margin: 0 0 12px; }
+    .workout-date  { color: var(--muted); font-size: 0.9rem; margin: -8px 0 12px; }
+
+    .bubble {
+      background: var(--field);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 8px 0;
+      font-size: 0.95rem;
+      line-height: 1.35;
+    }
+
+    textarea.notes {
+      width: 100%;
+      background: none;
+      border: none;
+      border-top: 1px solid var(--line);
+      padding: 12px 0 0;
+      margin-top: 6px;
+      resize: none;
+      min-height: 44px;
+      outline: none;
+    }
+    textarea.notes::placeholder { color: #636366; }
+
+    .link-btn { color: var(--blue); font-weight: 600; padding: 10px 0; min-height: 44px; }
+
+    /* ============================================================
+       EXERCISE CARD
+       ============================================================ */
+    .ex-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 24px;
+      margin-bottom: 6px;
+    }
+    .tag {
+      display: inline-block;
+      background: #1d4f91;
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-right: 6px;
+    }
+    .tag.up   { background: #1f5a33; }
+    .tag.warm { background: #8a5300; }
+    .tag.warn { background: #8a3a00; }
+    .grind {
+      display: flex; align-items: center; gap: 10px;
+      margin-top: 10px; min-height: 44px;
+      color: var(--muted); font-size: 0.9rem;
+    }
+    .grind input { width: 22px; height: 22px; accent-color: var(--orange); flex-shrink: 0; }
+    .ex-count { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
+
+    .ex-name { font-size: 1.2rem; font-weight: 700; }
+    .ex-sub  { color: var(--muted); margin-top: 2px; }
+
+    /* Grid shared by the header row and each set row */
+    .set-grid {
+      display: grid;
+      grid-template-columns: 40px 1fr 1.1fr 1.1fr 44px;
+      align-items: center;
+      gap: 8px;
+    }
+    .set-head {
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-align: center;
+      padding: 14px 0 8px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 4px;
+    }
+    .set-row { padding: 6px 0; }
+
+    /* The round "1", "2", "W" badge */
+    .set-num {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      background: var(--field);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 0.9rem;
+    }
+    .set-num.warm { background: var(--orange); color: #fff; }
+
+    /* PREV: last time's reps x weight. Tap it to copy it in. */
+    .prev {
+      color: var(--blue);
+      font-size: 0.95rem;
+      text-align: center;
+      white-space: nowrap;
+      min-height: 44px;
+    }
+    .prev small { font-size: 0.65rem; }
+    .prev.none  { color: #48484a; }
+
+    /* Big rounded number boxes */
+    .set-row input {
+      width: 100%;
+      min-height: 52px;
+      background: var(--field);
+      border: 2px solid transparent;
+      border-radius: 14px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 1.2rem;
+      outline: none;
+      -moz-appearance: textfield;
+    }
+    .set-row input:focus { border-color: var(--blue); }
+    .set-row input::placeholder { color: #636366; font-weight: 400; font-size: 1rem; }
+    .set-row input::-webkit-outer-spin-button,
+    .set-row input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .set-row input.missing { border-color: var(--red); }
+
+    /* The check button: hollow when not done, solid blue when logged */
+    .check {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      border: 2px solid #48484a;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; font-weight: 800;
+      color: transparent;
+      justify-self: center;
+    }
+    .check.done { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+    .ex-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--line);
+      margin-top: 8px;
+      padding-top: 12px;
+    }
+    .add-set { color: var(--blue); font-weight: 600; display: flex; align-items: center; gap: 10px; min-height: 44px; }
+    .plus {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: var(--blue); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem; line-height: 1;
+    }
+    .rest-pill {
+      background: var(--field);
+      border-radius: 999px;
+      padding: 10px 16px;
+      min-height: 44px;
+      color: #d1d1d6;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ============================================================
+       ADD EXERCISE, HISTORY
+       ============================================================ */
+    .add-ex select, .add-ex input {
+      width: 100%;
+      min-height: 52px;
+      background: var(--field);
+      border: none;
+      border-radius: 14px;
+      padding: 0 14px;
+      margin-top: 10px;
+    }
+    .primary {
+      width: 100%;
+      min-height: 54px;
+      background: var(--blue);
+      border-radius: 14px;
+      font-weight: 700;
+      margin-top: 12px;
+    }
+
+
+    h2 { font-size: 1.2rem; margin: 28px 4px 0; }
+
+    .hist-day { padding: 14px 16px 6px; }
+    .hist-date { font-weight: 700; margin-bottom: 6px; }
+    .hist-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-top: 1px solid var(--line);
+      padding: 6px 0;
+    }
+    .hist-row .what { flex: 1; }
+    .hist-row .what small { color: var(--muted); display: block; }
+    .hist-row .what small.hist-note { color: var(--orange); font-size: 0.78rem; margin-top: 2px; }
+    .delete {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      background: #3a1d1d;
+      color: var(--red);
+      font-size: 1.1rem;
+    }
+    .empty { color: var(--muted); text-align: center; padding: 20px 0; }
+
+    /* ============================================================
+       REST TIMER (pinned to the bottom of the screen)
+       ============================================================ */
+    /* ============================================================
+       VIEWS + BOTTOM TAB BAR
+       ============================================================ */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .tabbar {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: center;
+      background: rgba(18, 18, 20, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid var(--line);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .tabbar button {
+      flex: 1;
+      max-width: 180px;
+      min-height: 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .tabbar button.active { color: var(--blue); }
+    .tab-icon { font-size: 1.3rem; line-height: 1; }
+
+    /* ============================================================
+       WEEK STRIP (tap a day)
+       ============================================================ */
+    .week-strip { display: flex; align-items: center; gap: 4px; }
+    .week-arrow {
+      width: 36px; min-height: 64px;
+      font-size: 1.6rem; color: var(--muted);
+    }
+    .week-days { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .day-btn {
+      background: var(--card);
+      border-radius: 14px;
+      min-height: 64px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      border: 2px solid transparent;
+    }
+    .day-btn .dow { font-size: 0.7rem; color: var(--muted); font-weight: 600; }
+    .day-btn .num { font-size: 1.05rem; font-weight: 700; }
+    .day-btn.today .num { color: var(--blue); }
+    .day-btn.selected { border-color: var(--blue); background: #10233d; }
+    .dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+    .dot.done    { background: #30d158; }
+    .dot.planned { border: 2px solid var(--blue); width: 8px; height: 8px; }
+    .dot.none    { visibility: hidden; }
+    .week-legend {
+      display: flex; gap: 16px; justify-content: center;
+      color: var(--muted); font-size: 0.75rem; margin-top: 8px;
+    }
+    .week-legend .dot { margin-right: 5px; vertical-align: -1px; }
+
+    /* ============================================================
+       BODY WEIGHT ROW
+       ============================================================ */
+    .bw-row {
+      display: flex; align-items: center; gap: 10px;
+      border-top: 1px solid var(--line);
+      margin-top: 10px; padding-top: 10px;
+    }
+    .bw-row label { flex: 1; font-weight: 600; }
+    .bw-row input {
+      width: 110px; min-height: 48px;
+      background: var(--field); border: 2px solid transparent; border-radius: 12px;
+      text-align: center; font-weight: 700; font-size: 1.15rem; outline: none;
+    }
+    .bw-row input:focus { border-color: var(--blue); }
+    .bw-row .unit { color: var(--muted); }
+
+    /* ============================================================
+       DASHBOARD
+       ============================================================ */
+    .home-head { padding: calc(18px + env(safe-area-inset-top)) 4px 0; }
+
+    /* Backup */
+    .primary.secondary { background: var(--field); color: var(--blue); }
+    .backup-nudge {
+      display: block; width: 100%; text-align: left;
+      margin-top: 12px; padding: 10px 14px; min-height: 44px;
+      border-radius: 14px; background: var(--card);
+      color: var(--muted); font-size: 0.85rem;
+    }
+    .backup-nudge b { color: var(--blue); font-weight: 600; }
+    .backup-nudge.stale { color: var(--orange); }
+    .home-title { font-size: 2rem; font-weight: 800; }
+    .home-sub { color: var(--muted); margin-top: 2px; }
+
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .stat { background: var(--card); border-radius: 18px; padding: 14px; }
+    .stat-label { color: var(--muted); font-size: 0.8rem; font-weight: 600; }
+    .stat-value { font-size: 1.7rem; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .stat-value small { font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+    .stat-sub { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+
+    .next-card {
+      display: block; width: 100%; text-align: left;
+      border: 2px solid #1d4f91;
+    }
+    .next-card .eyebrow { color: var(--blue); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+    .next-card .big { font-size: 1.3rem; font-weight: 800; margin-top: 4px; }
+    .next-card .small { color: var(--muted); margin-top: 4px; font-size: 0.9rem; }
+
+    .card-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; }
+    .card-meta { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+
+    .week-mini { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; }
+    .week-mini .day-btn { min-height: 70px; }
+    .week-mini .day-btn .what { font-size: 0.6rem; color: var(--muted); text-align: center; line-height: 1.1; }
+
+    /* Charts: SVG drawn by JavaScript, tooltip on top */
+    .chart { position: relative; margin-top: 10px; }
+    .chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+    .chart .tip {
+      position: absolute; top: 0;
+      transform: translateX(-50%);
+      background: #3a3a3c; color: var(--text);
+      font-size: 0.8rem; line-height: 1.3;
+      padding: 6px 9px; border-radius: 8px;
+      pointer-events: none; white-space: nowrap;
+      display: none;
+    }
+    .chart .empty-chart { color: var(--muted); font-size: 0.9rem; padding: 18px 0 6px; text-align: center; }
+
+    .best-row {
+      display: flex; justify-content: space-between; gap: 12px;
+      width: 100%; text-align: left;
+      border-top: 1px solid var(--line);
+      padding: 10px 0; min-height: 48px;
+    }
+    .best-row:first-child { border-top: none; }
+    .best-row .val { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .best-row .when { color: var(--muted); font-size: 0.8rem; display: block; font-weight: 400; }
+
+    .hist-date.link { color: var(--text); cursor: pointer; min-height: 32px; text-align: left; width: 100%; }
+    .hist-date.link::after { content: ' ›'; color: var(--muted); }
+
+    #restBar {
+      position: fixed;
+      left: 50%;
+      bottom: calc(76px + env(safe-area-inset-bottom));   /* sits above the tab bar */
+      transform: translateX(-50%);
+      width: min(530px, calc(100% - 28px));
+      background: #2c2c2e;
+      border-radius: 18px;
+      padding: 12px 14px;
+      display: none;
+      align-items: center;
+      gap: 12px;
+      z-index: 20;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+    }
+    #restBar.show { display: flex; }
+    #restBar .rest-time { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; flex: 1; }
+    #restBar .rest-time small { font-size: 0.8rem; color: var(--muted); font-weight: 600; display: block; }
+    #restBar button { background: var(--field); border-radius: 12px; min-height: 44px; padding: 0 14px; font-weight: 600; }
+    #restProgress { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--blue); }
+  </style>
+</head>
+
+<body>
+  <main>
+    <!-- =========================================================
+         HOME: the dashboard
+         ========================================================= -->
+    <section id="view-home" class="view">
+      <header class="home-head">
+        <div class="home-title">Squat 315</div>
+        <div class="home-sub" id="homeSub"></div>
+      </header>
+
+      <!-- Headline numbers -->
+      <div class="stat-grid">
+        <div class="stat"><div class="stat-label">Days to test</div><div class="stat-value" id="stDays"></div><div class="stat-sub" id="stDaysSub"></div></div>
+        <div class="stat"><div class="stat-label">Heaviest squat</div><div class="stat-value" id="stBest"></div><div class="stat-sub" id="stBestSub"></div></div>
+        <div class="stat"><div class="stat-label">Estimated max</div><div class="stat-value" id="stMax"></div><div class="stat-sub" id="stMaxSub"></div></div>
+        <div class="stat"><div class="stat-label">Body weight</div><div class="stat-value" id="stBw"></div><div class="stat-sub" id="stBwSub"></div></div>
+      </div>
+
+      <!-- Backup reminder (opens the Backup card) -->
+      <button class="backup-nudge" id="backupNudge"></button>
+
+      <!-- Next workout -->
+      <button class="card next-card" id="nextCard"></button>
+
+      <!-- This week -->
+      <section class="card">
+        <div class="card-head"><span>This week</span><span class="card-meta" id="weekMeta"></span></div>
+        <div class="week-mini" id="weekMini"></div>
+      </section>
+
+      <!-- Squat chart -->
+      <section class="card">
+        <div class="card-head"><span>Squat: heaviest set per session</span></div>
+        <div class="card-meta">Dashed line is the 315 goal. Tap a point for details.</div>
+        <div class="chart" id="squatChart"></div>
+      </section>
+
+      <!-- Body weight: log today + chart -->
+      <section class="card">
+        <div class="card-head"><span>Body weight</span></div>
+        <div class="bw-row">
+          <label for="homeBw">Today</label>
+          <input type="number" id="homeBw" inputmode="decimal" step="0.1" min="0" placeholder="—">
+          <span class="unit">lb</span>
+        </div>
+        <div class="chart" id="bwChart"></div>
+      </section>
+
+      <!-- Sets per week -->
+      <section class="card">
+        <div class="card-head"><span>Sets per week</span></div>
+        <div class="card-meta">Working sets logged, Monday to Sunday.</div>
+        <div class="chart" id="volChart"></div>
+      </section>
+
+      <!-- Best lift per exercise -->
+      <section class="card">
+        <div class="card-head"><span>Best lifts</span></div>
+        <div class="card-meta">Heaviest set for each exercise. Tap one to open that day.</div>
+        <div id="bestTable"></div>
+      </section>
+    </section>
+
+    <!-- =========================================================
+         WORKOUT: one day at a time
+         ========================================================= -->
+    <section id="view-workout" class="view">
+      <!-- ===== Top bar ===== -->
+      <header class="topbar">
+        <input type="date" id="date" class="date-pill" aria-label="Workout date">
+        <div class="duration">
+          <div class="label">Duration</div>
+          <div class="time" id="duration">00:00:00</div>
+        </div>
+        <button id="todayBtn" class="round-btn">Today</button>
+      </header>
+
+      <!-- ===== Week strip: tap a day ===== -->
+      <div class="week-strip">
+        <button class="week-arrow" id="prevWeek" aria-label="Previous week">‹</button>
+        <div class="week-days" id="weekDays"></div>
+        <button class="week-arrow" id="nextWeek" aria-label="Next week">›</button>
+      </div>
+      <div class="week-legend">
+        <span><i class="dot done"></i>Logged</span>
+        <span><i class="dot planned"></i>Planned</span>
+      </div>
+
+      <!-- ===== Workout title, body weight, notes ===== -->
+      <section class="card">
+        <div class="workout-title" id="workoutTitle"></div>
+        <div class="workout-date" id="workoutDate"></div>
+        <div id="workoutInfo"></div>
+        <div class="bw-row">
+          <label for="bw">Body weight</label>
+          <input type="number" id="bw" inputmode="decimal" step="0.1" min="0" placeholder="—">
+          <span class="unit">lb</span>
+        </div>
+        <textarea class="notes" id="notes" rows="1" placeholder="Add notes"></textarea>
+      </section>
+
+      <!-- ===== Exercise cards (built by JavaScript) ===== -->
+      <div id="exercises"></div>
+
+      <!-- ===== Add an exercise that isn't in the plan ===== -->
+      <section class="card add-ex">
+        <div style="font-weight:700">Add exercise</div>
+        <select id="liftSelect" aria-label="Exercise"></select>
+        <input type="text" id="newLift" placeholder="New exercise name" style="display:none">
+        <button class="primary" id="addExBtn">Add to this workout</button>
+      </section>
+    </section>
+
+    <!-- =========================================================
+         HISTORY: every set, newest first
+         ========================================================= -->
+    <section id="view-history" class="view">
+      <h2>History</h2>
+      <p class="card-meta" style="margin:4px 4px 0">Tap a date to open that day.</p>
+      <div id="history"></div>
+
+      <!-- ===== Backup: move data between devices ===== -->
+      <section class="card" id="backupCard">
+        <div class="card-head"><span>Backup</span></div>
+        <div class="card-meta">Your data lives only in this browser. Export a backup to keep it safe or move it to another device; restore adds it back without duplicating anything.</div>
+        <div class="card-meta" id="lastBackup" style="margin-top:8px"></div>
+        <button class="primary" id="exportBtn">Export backup</button>
+        <button class="primary secondary" id="importBtn">Restore from backup</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </section>
+    </section>
+  </main>
+
+  <!-- ===== Bottom tab bar ===== -->
+  <nav class="tabbar">
+    <button data-view="home"><span class="tab-icon">▦</span>Home</button>
+    <button data-view="workout"><span class="tab-icon">◉</span>Workout</button>
+    <button data-view="history"><span class="tab-icon">☰</span>History</button>
+  </nav>
+
+  <!-- ===== Rest timer ===== -->
+  <div id="restBar" role="timer">
+    <div class="rest-time"><small id="restLabel">Rest</small><span id="restTime">0:00</span></div>
+    <button id="restMinus">−15s</button>
+    <button id="restPlus">+15s</button>
+    <button id="restSkip">Skip</button>
+    <div id="restProgress"></div>
+  </div>
+
+  <script>
+    // ============================================================
+    // 1. THE PLAN (copied from the "Squat 315 leg plan" doc)
+    //
+    //    Each date has a title and a list of exercises:
+    //      weight  planned lb, or null = use what you lifted last time
+    //      sets    e.g. "3 x 5" (turned into 3 set rows of 5 reps)
+    //      rest    rest between sets (also sets the rest timer)
+    //      moveUp  true where "Move up" was ticked in the doc
+    //      rows    optional: spell out each set (for mixed weights)
+    // ============================================================
+
+    function ex(lift, weight, sets, rest, extra = {}) {
+      return { lift, weight, sets, rest, ...extra };
+    }
+
+    // Upper days repeat, so they're built by functions.
+    // "fewer" = how many sets to drop (weeks 4 and 5 drop one).
+    function chestBack(w = {}, fewer = 0) {
+      return [
+        ex('Bench press',              w.bench ?? null,   `${3 - fewer} x 6-8`,   '2-3 min'),
+        ex('Chest-supported row',      w.row ?? null,     `${3 - fewer} x 8-10`,  '2 min'),
+        ex('Incline dumbbell press',   w.incline ?? null, `${3 - fewer} x 8-10`,  '2 min'),
+        ex('Lat pulldown or pull-ups', null,              `${3 - fewer} x 8-12`,  '90 sec'),
+        ex('Seated cable row',         null,              `${2 - fewer} x 10-12`, '90 sec'),
+        ex('Cable fly',                w.fly ?? null,     `${2 - fewer} x 12-15`, '60 sec'),
+      ];
+    }
+
+    function shouldersArms(w = {}, fewer = 0, moveUp = {}) {
+      return [
+        ex('Seated dumbbell shoulder press', w.press ?? null, `${3 - fewer} x 8-10`, '2 min', { moveUp: !!moveUp.press }),
+        ex('Lateral raise',              w.lateral ?? null,  `${3 - fewer} x 12-15`, '60 sec'),
+        ex('Face pull or rear-delt fly', w.face ?? null,     `${3 - fewer} x 15`,    '60 sec'),
+        ex('EZ-bar curl',                w.curl ?? null,     `${3 - fewer} x 8-12`,  '90 sec'),
+        ex('Cable triceps pushdown',     w.pushdown ?? null, `${3 - fewer} x 10-12`, '90 sec'),
+        ex('Hammer curl + overhead triceps ext', w.hammer ?? null, `${2 - fewer} x 10-12 each`, '60 sec',
+           { note: 'Back to back' }),
+      ];
+    }
+
+    const PAUSE_NOTE = '2-second pause at the bottom.';
+
+    const PLAN = {
+      // ---------- Week 1: Nov 30 to Dec 4 (shoulders was Fri) ----------
+      '2026-11-30': { title: 'Heavy legs', exercises: [
+        ex('Squat',         280, '3 x 5',  '3-4 min', { moveUp: true }),
+        ex('Leg press',     320, '3 x 10', 'As needed'),
+        ex('Leg extension',  85, '3 x 10', 'As needed'),
+        ex('Leg curl',      130, '3 x 10', 'As needed'),
+        ex('Calf raise',    225, '3 x 12', 'As needed'),
+      ]},
+      '2026-12-01': { title: 'Chest and back', exercises: chestBack({ bench: 185, row: 180, incline: 65 }) },
+      '2026-12-02': { title: 'Light legs', exercises: [
+        ex('Paused squat',          225, '3 x 5', 'As needed', { note: PAUSE_NOTE, moveUp: true }),
+        ex('Romanian deadlift',     135, '3 x 8', 'As needed', { moveUp: true }),
+        ex('Bulgarian split squat',  90, '3 x 8 per leg', 'As needed'),
+        ex('Plank or ab wheel',    null, '3 x 45 sec or 10 reps', 'As needed'),
+      ]},
+      '2026-12-04': { title: 'Shoulders and arms', exercises:
+        shouldersArms({ press: 55, lateral: 20, face: 15, curl: 70, pushdown: 50, hammer: 20 }) },
+
+      // ---------- Week 2: Dec 7 to Dec 11 (shoulders was Fri) ----------
+      '2026-12-07': { title: 'Heavy legs', exercises: [
+        ex('Squat',         290, '3 x 3',  '3-4 min', { moveUp: true }),
+        ex('Leg press',     390, '3 x 10', 'As needed'),
+        ex('Leg extension',  90, '3 x 10', 'As needed'),
+        ex('Leg curl',      145, '3 x 10', 'As needed', { moveUp: true }),
+        ex('Calf raise',    225, '3 x 12', 'As needed', { moveUp: true }),
+      ]},
+      '2026-12-08': { title: 'Chest and back', exercises: chestBack({ bench: 185, row: 200, incline: 65, fly: 27.5 }) },
+      '2026-12-09': { title: 'Light legs', exercises: [
+        ex('Paused squat',          225, '3 x 5', 'As needed', { note: PAUSE_NOTE, moveUp: true }),
+        ex('Romanian deadlift',     145, '3 x 8', 'As needed', { moveUp: true }),
+        ex('Bulgarian split squat',  90, '3 x 8 per leg', 'As needed', { moveUp: true }),
+        ex('Plank or ab wheel',    null, '3 sets', 'As needed'),
+      ]},
+      '2026-12-11': { title: 'Shoulders and arms', exercises:
+        shouldersArms({ press: 55, lateral: 20, face: 15, curl: 70, pushdown: 50, hammer: 20 }, 0, { press: true }) },
+
+      // ---------- Week 3: Dec 14 to Dec 17 (volume starts dropping) ----------
+      '2026-12-14': { title: 'Heavy legs', exercises: [
+        ex('Squat',          300, '3 x 2',  '3-4 min'),
+        ex('Leg press',     null, '2 x 10', 'As needed'),
+        ex('Leg extension', null, '2 x 10', 'As needed'),
+        ex('Leg curl',      null, '2 x 10', 'As needed'),
+        ex('Calf raise',    null, '2 x 12', 'As needed'),
+      ]},
+      '2026-12-15': { title: 'Chest and back', exercises: chestBack() },
+      '2026-12-16': { title: 'Light legs', exercises: [
+        ex('Paused squat',           225, '3 x 3', 'As needed', { note: PAUSE_NOTE }),
+        ex('Romanian deadlift',     null, '2 x 8', 'As needed'),
+        ex('Bulgarian split squat', null, '2 x 8 per leg', 'As needed'),
+        ex('Plank or ab wheel',     null, '3 sets', 'As needed'),
+      ]},
+      '2026-12-17': { title: 'Shoulders and arms', exercises: shouldersArms() },
+
+      // ---------- Week 4: Dec 21 to Dec 24 (one set fewer on upper days) ----------
+      '2026-12-21': { title: 'Heavy legs', exercises: [
+        ex('Squat', null, '1 x 1, then 2 x 3', '3-5 min', {
+          note: 'Heavy single at 305, then 2 back-off sets at 275.',
+          rows: [{ weight: 305, reps: 1 }, { weight: 275, reps: 3 }, { weight: 275, reps: 3 }],
+        }),
+        ex('Leg curl', null, '2 x 10', 'As needed', { note: 'Only accessory today; skip leg press and leg extension.' }),
+      ]},
+      '2026-12-22': { title: 'Chest and back', exercises: chestBack({}, 1) },
+      '2026-12-23': { title: 'Light legs (optional)', exercises: [
+        ex('Paused squat',       205, '3 x 3', 'As needed', { note: PAUSE_NOTE }),
+        ex('Plank or ab wheel', null, '1 set', 'As needed'),
+      ]},
+      '2026-12-24': { title: 'Shoulders and arms', exercises: shouldersArms({}, 1) },
+
+      // ---------- Week 5: Dec 28 to Dec 31 ----------
+      '2026-12-28': { title: 'Easy legs', exercises: [
+        ex('Squat', 225, '3 x 3', 'As needed', { note: 'Fast and crisp. No accessories.' }),
+      ]},
+      '2026-12-29': { title: 'Chest and back', exercises: chestBack({}, 1) },
+      '2026-12-31': { title: 'Test day: squat 315', exercises: [
+        ex('Squat', null, '7 warm-ups, then 1 x 1', '3-5 min', {
+          note: 'If 295 feels heavy, take 305 instead of 315. Miss 315? Rest 5 min, try once more, then stop.',
+          rows: [
+            { weight: 45,  reps: 10, warm: true },
+            { weight: 135, reps: 5,  warm: true },
+            { weight: 185, reps: 3,  warm: true },
+            { weight: 225, reps: 2,  warm: true },
+            { weight: 255, reps: 1,  warm: true },
+            { weight: 275, reps: 1,  warm: true },
+            { weight: 295, reps: 1,  warm: true },
+            { weight: 315, reps: 1 },
+          ],
+        }),
+      ]},
+    };
+
+    // Notes that apply to a whole week: [first day, last day, note]
+    const WEEK_NOTES = [
+      ['2026-11-30', '2026-12-06', 'Squat at 280: if you get 5, 5, 4 like last time, that\'s fine. Move on next week.'],
+      ['2026-12-14', '2026-12-20', 'Volume starts dropping so you\'re fresh for the test.'],
+      ['2026-12-21', '2026-12-27', 'Upper days drop one set from every exercise; stop each set with 2-3 reps left. Wed Dec 23 is optional, and rest matters more this week. Shoulders and arms falls on Christmas Eve (Thu Dec 24), so check your gym\'s hours.'],
+      ['2026-12-28', '2026-12-31', 'No light leg day this week. Check your gym\'s New Year\'s Eve hours. If it closes early, test Wed Dec 30 and skip Tuesday.'],
+    ];
+
+    // ============================================================
+    // 2. SAVED DATA (localStorage)
+    //
+    //    sets:     every logged set:
+    //              { id, date, lift, weight, reps, slot, warm }
+    //              "slot" says which row it belongs to, e.g. "p0#2"
+    //              = plan exercise 0, set row 2.
+    //    sessions: per-date extras: { notes, extraLifts: [], extraRows: {} }
+    //    lifts:    names for the "Add exercise" dropdown
+    // ============================================================
+    const SETS_KEY     = 'liftTracker.sets';
+    const LIFTS_KEY    = 'liftTracker.lifts';
+    const SESSIONS_KEY = 'liftTracker.sessions';
+    const ADD_NEW      = '__add_new__';
+
+    let sets     = JSON.parse(localStorage.getItem(SETS_KEY))     || [];
+    let lifts    = JSON.parse(localStorage.getItem(LIFTS_KEY))    || [];
+    let sessions = JSON.parse(localStorage.getItem(SESSIONS_KEY)) || {};
+
+    function saveSets()     { localStorage.setItem(SETS_KEY, JSON.stringify(sets)); }
+    function saveLifts()    { localStorage.setItem(LIFTS_KEY, JSON.stringify(lifts)); }
+    function saveSessions() { localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions)); }
+
+    // Body weight: one number per date, e.g. { "2026-12-10": 180.5 }
+    const BW_KEY = 'liftTracker.bodyweight';
+    let bodyweight = JSON.parse(localStorage.getItem(BW_KEY)) || {};
+    function saveBodyweight() { localStorage.setItem(BW_KEY, JSON.stringify(bodyweight)); }
+
+    // Save (or clear, if empty) the body weight for one date.
+    function setBodyweight(date, value) {
+      const n = parseFloat(value);
+      if (isNaN(n) || n <= 0) delete bodyweight[date];
+      else bodyweight[date] = n;
+      saveBodyweight();
+    }
+
+
+    // Get (or create) the extras for one date.
+    function session(date) {
+      if (!sessions[date]) sessions[date] = { notes: '', extraLifts: [], extraRows: {} };
+      return sessions[date];
+    }
+
+    // Every lift in the plan goes in the dropdown (keeps any you added).
+    const PLAN_LIFTS = [...new Set(Object.values(PLAN).flatMap(d => d.exercises.map(e => e.lift)))];
+    for (const name of [...PLAN_LIFTS, 'Deadlift', 'Overhead Press']) {
+      if (!lifts.includes(name)) lifts.push(name);
+    }
+    saveLifts();
+
+    // Your past lifts are no longer built into this page (so the hosted
+    // copy holds no personal data). Load them with History → Restore.
+
+    // Older sets (from the first version of this page) have no "slot".
+    // Give them one as an extra exercise so they still show up.
+    for (const s of sets) {
+      if (s.slot) continue;
+      const used = sets.filter(o => o.date === s.date && o.slot?.startsWith(`x:${s.lift}#`)).length;
+      s.slot = `x:${s.lift}#${used}`;
+    }
+    // Any set stored as an added exercise needs that exercise on its day's card.
+    for (const s of sets) {
+      if (!s.slot.startsWith('x:')) continue;
+      const ses = session(s.date);
+      if (!ses.extraLifts.includes(s.lift)) ses.extraLifts.push(s.lift);
+    }
+    saveSets();
+    saveSessions();
+
+    // ============================================================
+    // 3. SMALL HELPERS
+    // ============================================================
+    const $ = id => document.getElementById(id);
+
+    // Today's date as "YYYY-MM-DD" in local time (toISOString uses UTC).
+    function todayString() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // "2026-12-11" → "Fri, Dec 11"
+    function prettyDate(dateStr, withYear = false) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+      if (withYear) opts.year = 'numeric';
+      return new Date(y, m - 1, d).toLocaleDateString(undefined, opts);
+    }
+
+    // "3-4 min" → 180 seconds, "90 sec" → 90. Uses the low end of a range.
+    function restSeconds(rest) {
+      const n = parseFloat(rest);
+      if (isNaN(n)) return 120;                 // "As needed" → 2 minutes
+      return /min/.test(rest) ? n * 60 : n;
+    }
+
+    // 95 → "1:35"
+    function mmss(sec) {
+      sec = Math.max(0, Math.round(sec));
+      return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    }
+
+    // Most recent weight for a lift on or before a date, from your
+    // logged sets or the plan (logged sets win ties).
+    function currentWeight(lift, onOrBefore) {
+      let best = null;
+      for (const s of sets) {
+        if (s.lift === lift && s.date <= onOrBefore && !s.warm &&
+            (!best || s.date > best.date || (s.date === best.date && !best.fromLog))) {
+          best = { date: s.date, weight: s.weight, fromLog: true };
+        }
+      }
+      for (const [date, day] of Object.entries(PLAN)) {
+        if (date > onOrBefore) continue;
+        for (const e of day.exercises) {
+          if (e.lift === lift && e.weight != null && (!best || date > best.date)) {
+            best = { date, weight: e.weight, fromLog: false };
+          }
+        }
+      }
+      return best ? best.weight : null;
+    }
+
+    // ============================================================
+    // AUTO PROGRESSION
+    //    If you hit the TOP of the rep range on every planned set,
+    //    the next time that lift comes up its weight goes up.
+    //    (Only for days where the plan leaves the weight blank.
+    //    Squat weights are set by the plan, so those never change.)
+    // ============================================================
+    const INCREMENT_LB = 5;      // the plan's rule: 5 lb, or the next dumbbell up
+    const INCREMENTS = {
+      // Different jump for one lift? Add it here, e.g. 'Cable fly': 2.5,
+    };
+    function incrementFor(lift) { return INCREMENTS[lift] ?? INCREMENT_LB; }
+
+    // "3 x 6-8" → { count: 3, top: 8 }. Timed sets ("45 sec") → top: null.
+    function parseSets(text) {
+      const count = parseInt(text, 10) || 1;
+      const m = text.match(/x\s*(\d+)(?:\s*-\s*(\d+))?/);
+      const top = m && !/sec/.test(text) ? Number(m[2] || m[1]) : null;
+      return { count, top };
+    }
+
+    // Work out the weight for a lift on a date by walking through every
+    // earlier day it came up (planned or logged), oldest first:
+    //   - the weight you lifted that day (or the plan's, or the carried-over suggestion)
+    //   - +5 lb if you hit max reps on every set that day
+    //   - +5 lb if you ticked "Move up" in the doc and didn't log that day
+    // Returns { weight, reason } where reason explains an increase.
+    function suggestWeight(lift, date) {
+      const planDays = Object.keys(PLAN).filter(d => PLAN[d].exercises.some(e => e.lift === lift));
+      const logDays  = sets.filter(s => s.lift === lift).map(s => s.date);
+      const days = [...new Set([...planDays, ...logDays])].filter(d => d < date).sort();
+
+      let next = null, reason = '';
+      for (const d of days) {
+        const planEx = PLAN[d]?.exercises.find(e => e.lift === lift && !e.rows);
+        const done = sets.filter(s => s.date === d && s.lift === lift && !s.warm);
+
+        // The weight used that day
+        let w;
+        if (done.length)               w = Math.max(...done.map(s => s.weight));
+        else if (planEx?.weight != null) w = planEx.weight;
+        else                            w = next;   // day not logged: carry the suggestion forward
+        if (w == null) continue;
+
+        next = w;
+        reason = '';
+        if (w === 0) continue;                       // bodyweight: nothing to add
+
+        // Did you hit the top of the rep range on every planned set?
+        let hitMax = false, top = null;
+        if (done.length && planEx) {
+          const parsed = parseSets(planEx.sets);
+          top = parsed.top;
+          const atWeight = done.filter(s => s.weight === w);
+          hitMax = !!top && atWeight.length >= parsed.count && atWeight.every(s => s.reps >= top);
+        }
+
+        if (hitMax) {
+          next = w + incrementFor(lift);
+          reason = `Hit ${top} reps on every set last time (${prettyDate(d)})`;
+        } else if (planEx?.moveUp) {
+          // You ticked "Move up" for this day in the plan
+          next = w + incrementFor(lift);
+          reason = `You ticked "Move up" on ${prettyDate(d)}`;
+        }
+      }
+      return { weight: next, reason };
+    }
+
+    // Your sets for this lift from the last day you did it (before this date),
+    // in row order. Used for the PREV column.
+    function previousSets(lift, beforeDate) {
+      const earlier = sets.filter(s => s.lift === lift && s.date < beforeDate);
+      if (!earlier.length) return [];
+      const lastDate = earlier.map(s => s.date).sort().pop();
+      return earlier
+        .filter(s => s.date === lastDate)
+        .sort((a, b) => rowIndex(a.slot) - rowIndex(b.slot) || a.id - b.id);
+    }
+
+    // "p0#2" → 2
+    function rowIndex(slot) { return Number(String(slot).split('#')[1]) || 0; }
+
+    // ============================================================
+    // SQUAT BAD-WEEK RULE (from the plan)
+    //   If a heavy squat day goes badly (missed reps on more than one
+    //   set, or you tick "slow / grinding"), the next heavy day repeats
+    //   that weight instead of moving up. Only once in a row.
+    //   The test date stays put; after any repeat, test day opens at 305.
+    // ============================================================
+    const HEAVY_SQUAT_DAYS = Object.keys(PLAN).sort().filter(d => PLAN[d].title === 'Heavy legs');
+    const SQUAT_TEST_DAY = '2026-12-31';
+
+    // The plan's squat rows for a heavy day: [{ weight, reps }]
+    function plannedSquatRows(date) {
+      const e = PLAN[date].exercises.find(x => x.lift === 'Squat');
+      if (e.rows) return e.rows.map(r => ({ ...r }));
+      const { count } = parseSets(e.sets);
+      const reps = Number(e.sets.match(/x\s*(\d+)/)[1]);
+      return Array.from({ length: count }, () => ({ weight: e.weight, reps }));
+    }
+
+    // Walks the heavy days in order. Returns
+    //   { days: { date: { rows, sets, repeatOf, reason } }, anyRepeat }
+    function squatSchedule() {
+      const days = {};
+      let prev = null, anyRepeat = false;
+
+      for (const date of HEAVY_SQUAT_DAYS) {
+        const planEx = PLAN[date].exercises.find(x => x.lift === 'Squat');
+        let day = { date, rows: plannedSquatRows(date), sets: planEx.sets, repeatOf: null, reason: '' };
+
+        if (prev && !prev.repeatOf) {
+          // How did the previous heavy day go?
+          const logged = sets.filter(s => s.date === prev.date && s.lift === 'Squat' && !s.warm && s.slot.startsWith('p0#'));
+          if (logged.length) {
+            const missed = prev.rows.filter((r, i) => {
+              const s = logged.find(x => rowIndex(x.slot) === i);
+              return !s || s.reps < r.reps;
+            }).length;
+            const grind = !!sessions[prev.date]?.grind;
+            if (missed > 1 || grind) {
+              day = {
+                date,
+                rows: prev.rows.map(r => ({ ...r })),
+                sets: prev.sets,
+                repeatOf: prev.date,
+                reason: missed > 1
+                  ? `Missed reps on ${missed} sets on ${shortDate(prev.date)}, so repeat that weight`
+                  : `Sets were slow on ${shortDate(prev.date)}, so repeat that weight`,
+              };
+              anyRepeat = true;
+            }
+          }
+        }
+        days[date] = day;
+        prev = day;
+      }
+      return { days, anyRepeat };
+    }
+
+    // ============================================================
+    // 4. BUILD TODAY'S EXERCISES
+    //    Turns the plan (plus anything you added) into cards with rows.
+    // ============================================================
+    function buildExercises(date) {
+      const day = PLAN[date];
+      const ses = sessions[date] || { extraLifts: [], extraRows: {} };
+      const list = [];
+
+      // Plan exercises
+      (day ? day.exercises : []).forEach((e, i) => {
+        let rows;
+        let increase = null;   // { amount, reason } when auto-progression kicked in
+        let repeat = null;     // { reason } when the bad-week rule kicked in
+        let setsText = e.sets;
+        const isHeavySquat = e.lift === 'Squat' && HEAVY_SQUAT_DAYS.includes(date);
+
+        if (isHeavySquat) {
+          // Heavy squat days follow the plan, unless the bad-week rule says repeat
+          const sched = squatSchedule().days[date];
+          rows = sched.rows;
+          setsText = sched.sets;
+          if (sched.repeatOf) repeat = { reason: sched.reason };
+        } else if (e.rows) {
+          rows = e.rows.map(r => ({ ...r }));
+          // Test day: after a repeated week, open at 305 before trying 315
+          if (date === SQUAT_TEST_DAY && e.lift === 'Squat' && squatSchedule().anyRepeat) {
+            const at315 = rows.findIndex(r => r.weight === 315 && !r.warm);
+            if (at315 >= 0) {
+              rows.splice(at315, 0, { weight: 305, reps: 1 });
+              repeat = { reason: 'A week was repeated, so open at 305 before trying 315' };
+            }
+          }
+        } else {
+          // "3 x 6-8" → 3 rows of 6 reps. Timed sets ("45 sec") get no rep number.
+          const count = parseInt(e.sets, 10) || 1;
+          const repMatch = e.sets.match(/x\s*(\d+)/);
+          const reps = repMatch && !/sec/.test(e.sets) ? Number(repMatch[1]) : null;
+
+          // Planned weight wins; otherwise use the auto-progression suggestion.
+          let weight = e.weight;
+          if (weight == null) {
+            const s = suggestWeight(e.lift, date);
+            weight = s.weight;
+            if (s.reason) increase = { amount: incrementFor(e.lift), reason: s.reason };
+          }
+          rows = Array.from({ length: count }, () => ({ weight, reps }));
+        }
+        list.push({
+          key: 'p' + i,
+          lift: e.lift,
+          sub: `${setsText} · rest ${e.rest.toLowerCase()}`,
+          rest: restSeconds(e.rest),
+          note: repeat && isHeavySquat ? null : e.note,   // a repeated week's note no longer fits
+          increase,
+          repeat,
+          grindToggle: isHeavySquat,
+          moveUpNext: !!e.moveUp,
+          rows,
+        });
+      });
+
+      // Exercises you added yourself for this date
+      for (const lift of ses.extraLifts || []) {
+        list.push({
+          key: 'x:' + lift,
+          lift,
+          sub: 'Added by you',
+          rest: 120,
+          rows: Array.from({ length: 3 }, () => ({ weight: null, reps: null })),
+        });
+      }
+
+      // Add extra rows from "Add Set", and rows for any logged set beyond the plan
+      for (const ex of list) {
+        const extra = (ses.extraRows || {})[ex.key] || 0;
+        const logged = sets.filter(s => s.date === date && s.slot?.startsWith(ex.key + '#'));
+        const maxLogged = logged.reduce((m, s) => Math.max(m, rowIndex(s.slot) + 1), 0);
+        const want = Math.max(ex.rows.length + extra, maxLogged);
+        while (ex.rows.length < want) ex.rows.push({ weight: null, reps: null });
+      }
+      return list;
+    }
+
+    // ============================================================
+    // 5. RENDER THE PAGE FOR THE CHOSEN DATE
+    // ============================================================
+
+    // Values typed into rows you haven't checked yet (kept across re-draws).
+    const drafts = {};
+
+    function render() {
+      const date = $('date').value;
+      const day = PLAN[date];
+      const ses = sessions[date];
+
+      // ----- Workout card -----
+      // Plan title; a day you logged outside the plan is just "Workout"
+      $('workoutTitle').textContent = day ? day.title : (sets.some(s => s.date === date) ? 'Workout' : 'Rest day');
+      $('workoutDate').textContent = prettyDate(date, true);
+      $('notes').value = ses?.notes || '';
+      autoGrow($('notes'));
+      $('bw').value = bodyweight[date] ?? '';
+
+      renderWeekStrip(date);
+
+      const info = $('workoutInfo');
+      info.innerHTML = '';
+      const weekNote = WEEK_NOTES.find(([start, end]) => date >= start && date <= end);
+      if (weekNote) {
+        const b = document.createElement('div');
+        b.className = 'bubble';
+        b.textContent = weekNote[2];
+        info.appendChild(b);
+      }
+      if (!day) {
+        // No plan today: offer a jump to the next planned session
+        const next = Object.keys(PLAN).sort().find(d => d > date);
+        if (next) {
+          const btn = document.createElement('button');
+          btn.className = 'link-btn';
+          btn.textContent = `Next: ${prettyDate(next)} · ${PLAN[next].title} →`;
+          btn.addEventListener('click', () => openDate(next));
+          info.appendChild(btn);
+        }
+      }
+
+      // ----- Exercise cards -----
+      const wrap = $('exercises');
+      wrap.innerHTML = '';
+      const exercises = buildExercises(date);
+      exercises.forEach((ex, i) => wrap.appendChild(exerciseCard(ex, i, exercises.length, date)));
+
+      renderHistory();
+      renderDashboard();
+      updateDuration();
+    }
+
+    // ============================================================
+    // WEEK STRIP: Mon–Sun around the chosen date. Tap a day to open it.
+    //   green dot = sets logged that day, blue ring = planned, nothing = rest
+    // ============================================================
+
+    // "2026-12-11" + 3 days → "2026-12-14"
+    function addDays(dateStr, n) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + n);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    // The Monday on or before a date
+    function mondayOf(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dow = new Date(y, m - 1, d).getDay();      // 0 = Sunday
+      return addDays(dateStr, dow === 0 ? -6 : 1 - dow);
+    }
+
+    // What kind of day is it? 'done' (logged), 'planned', or 'none'
+    function dayStatus(date) {
+      if (sets.some(s => s.date === date)) return 'done';
+      if (PLAN[date]) return 'planned';
+      return 'none';
+    }
+
+    // One tappable day button (used in the week strip and on Home)
+    function dayButton(date, selected, showTitle) {
+      const [y, m, d] = date.split('-').map(Number);
+      const btn = document.createElement('button');
+      btn.className = 'day-btn' + (date === selected ? ' selected' : '') + (date === todayString() ? ' today' : '');
+      btn.setAttribute('aria-label', prettyDate(date, true) + (PLAN[date] ? `, ${PLAN[date].title}` : dayStatus(date) === 'done' ? ', workout' : ', rest day'));
+
+      const dow = document.createElement('span');
+      dow.className = 'dow';
+      dow.textContent = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short' });
+      const num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = d;
+      const dot = document.createElement('i');
+      dot.className = 'dot ' + dayStatus(date);
+      btn.append(dow, num, dot);
+
+      if (showTitle) {
+        const what = document.createElement('span');
+        what.className = 'what';
+        what.textContent = PLAN[date] ? PLAN[date].title.split(' ')[0] : dayStatus(date) === 'done' ? 'Workout' : 'Rest';
+        btn.appendChild(what);
+      }
+      btn.addEventListener('click', () => openDate(date));
+      return btn;
+    }
+
+    function renderWeekStrip(date) {
+      const box = $('weekDays');
+      box.innerHTML = '';
+      const monday = mondayOf(date);
+      for (let i = 0; i < 7; i++) box.appendChild(dayButton(addDays(monday, i), date, false));
+    }
+
+    // Open a date on the Workout tab
+    function openDate(date) {
+      $('date').value = date;
+      render();
+      showView('workout');
+      window.scrollTo(0, 0);
+    }
+
+    // ============================================================
+    // TABS: Home / Workout / History
+    // ============================================================
+    function showView(name) {
+      for (const v of document.querySelectorAll('.view')) {
+        v.classList.toggle('active', v.id === 'view-' + name);
+      }
+      for (const b of document.querySelectorAll('.tabbar button')) {
+        b.classList.toggle('active', b.dataset.view === name);
+      }
+      history.replaceState(null, '', '#' + name);   // refresh keeps you on the same tab
+    }
+    for (const b of document.querySelectorAll('.tabbar button')) {
+      b.addEventListener('click', () => { showView(b.dataset.view); window.scrollTo(0, 0); });
+    }
+
+    // One exercise card
+    function exerciseCard(ex, index, total, date) {
+      const card = document.createElement('section');
+      card.className = 'card';
+
+      // Tags + "Exercise 1 of 5"
+      const top = document.createElement('div');
+      top.className = 'ex-top';
+      const tags = document.createElement('div');
+      if (ex.increase)   tags.innerHTML += `<span class="tag up">↑ +${ex.increase.amount} lb</span>`;
+      if (ex.repeat)     tags.innerHTML += '<span class="tag warn">Repeat week</span>';
+      if (ex.moveUpNext) tags.innerHTML += '<span class="tag">↑ Heavier next week</span>';
+      if (ex.rows.some(r => r.warm)) tags.innerHTML += '<span class="tag warm">Warm-ups</span>';
+      const count = document.createElement('span');
+      count.className = 'ex-count';
+      count.textContent = `Exercise ${index + 1} of ${total}`;
+      top.append(tags, count);
+
+      const name = document.createElement('div');
+      name.className = 'ex-name';
+      name.textContent = ex.lift;
+
+      const sub = document.createElement('div');
+      sub.className = 'ex-sub';
+      sub.textContent = ex.sub;
+
+      card.append(top, name, sub);
+
+      // Why the weight went up
+      if (ex.increase) {
+        const why = document.createElement('div');
+        why.className = 'ex-sub';
+        why.style.color = '#30d158';
+        why.textContent = ex.increase.reason;
+        card.appendChild(why);
+      }
+
+      // Why this week repeats (bad-week rule)
+      if (ex.repeat) {
+        const why = document.createElement('div');
+        why.className = 'ex-sub';
+        why.style.color = 'var(--orange)';
+        why.textContent = ex.repeat.reason;
+        card.appendChild(why);
+      }
+
+      if (ex.note) {
+        const note = document.createElement('div');
+        note.className = 'bubble';
+        note.textContent = ex.note;
+        card.appendChild(note);
+      }
+
+      // Column headers
+      const head = document.createElement('div');
+      head.className = 'set-grid set-head';
+      head.innerHTML = '<span>SET</span><span>PREV</span><span>REPS</span><span>LB</span><span>✓</span>';
+      card.appendChild(head);
+
+      // Set rows
+      const prev = previousSets(ex.lift, date);
+      let workingNumber = 0;
+      ex.rows.forEach((row, r) => {
+        if (!row.warm) workingNumber++;
+        card.appendChild(setRow(ex, row, r, row.warm ? 'W' : workingNumber, prev[r], date));
+      });
+
+      // Footer: Add Set + rest timer pill
+      const foot = document.createElement('div');
+      foot.className = 'ex-foot';
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'add-set';
+      addBtn.innerHTML = '<span class="plus">+</span> Add Set';
+      addBtn.addEventListener('click', () => {
+        const ses = session(date);
+        ses.extraRows[ex.key] = (ses.extraRows[ex.key] || 0) + 1;
+        saveSessions();
+        render();
+      });
+
+      const restBtn = document.createElement('button');
+      restBtn.className = 'rest-pill';
+      restBtn.textContent = '⏱ ' + mmss(ex.rest);
+      restBtn.setAttribute('aria-label', 'Start rest timer');
+      restBtn.addEventListener('click', () => startRest(ex.rest));
+
+      foot.append(addBtn, restBtn);
+      card.appendChild(foot);
+
+      // Heavy squat days: tick this if the sets were slow, even with every rep done
+      if (ex.grindToggle) {
+        const label = document.createElement('label');
+        label.className = 'grind';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = !!sessions[date]?.grind;
+        box.addEventListener('change', () => {
+          session(date).grind = box.checked;
+          saveSessions();
+          render();
+        });
+        label.append(box, ' Sets were slow / grinding (repeat this weight next week)');
+        card.appendChild(label);
+      }
+      return card;
+    }
+
+    // One set row: [1] [prev] [reps] [lb] [✓]
+    function setRow(ex, row, r, label, prevSet, date) {
+      const slot = `${ex.key}#${r}`;
+      const draftKey = `${date}|${slot}`;
+      const logged = sets.find(s => s.date === date && s.slot === slot);
+
+      // What goes in the boxes: logged values > typed draft > plan > last time
+      const fallbackWeight = row.weight ?? currentWeight(ex.lift, date);
+      const draft = drafts[draftKey] || {};
+      const repsVal   = logged ? logged.reps   : (draft.reps   ?? row.reps ?? '');
+      const weightVal = logged ? logged.weight : (draft.weight ?? fallbackWeight ?? '');
+
+      const div = document.createElement('div');
+      div.className = 'set-grid set-row';
+
+      // Set number badge
+      const num = document.createElement('div');
+      num.className = 'set-num' + (row.warm ? ' warm' : '');
+      num.textContent = label;
+
+      // PREV (tap to copy into this row)
+      const prev = document.createElement('button');
+      prev.className = 'prev' + (prevSet ? '' : ' none');
+      if (prevSet) {
+        prev.innerHTML = `${prevSet.reps}×<b>${prevSet.weight}</b><small>LB</small>`;
+        prev.setAttribute('aria-label', `Use last time: ${prevSet.reps} reps at ${prevSet.weight} lb`);
+        prev.addEventListener('click', () => {
+          repsIn.value = prevSet.reps;
+          weightIn.value = prevSet.weight;
+          onEdit();
+        });
+      } else {
+        prev.textContent = '—';
+      }
+
+      // Reps and weight boxes
+      const repsIn = document.createElement('input');
+      repsIn.type = 'number';
+      repsIn.inputMode = 'numeric';
+      repsIn.min = 0;
+      repsIn.value = repsVal;
+      repsIn.placeholder = ex.lift.startsWith('Plank') ? 'reps/sec' : 'reps';
+      repsIn.setAttribute('aria-label', `Set ${label} reps`);
+
+      const weightIn = document.createElement('input');
+      weightIn.type = 'number';
+      weightIn.inputMode = 'decimal';
+      weightIn.step = 'any';
+      weightIn.min = 0;
+      weightIn.value = weightVal;
+      weightIn.placeholder = 'lb';
+      weightIn.setAttribute('aria-label', `Set ${label} weight`);
+
+      // Typing: update a logged set, or remember it as a draft
+      function onEdit() {
+        repsIn.classList.remove('missing');
+        const current = sets.find(s => s.date === date && s.slot === slot);
+        if (current) {
+          current.reps = Number(repsIn.value) || 0;
+          current.weight = Number(weightIn.value) || 0;
+          delete current.note;          // you fixed it, so drop the warning
+          saveSets();
+          renderHistory();
+        } else {
+          drafts[draftKey] = { reps: repsIn.value, weight: weightIn.value };
+        }
+      }
+      repsIn.addEventListener('input', onEdit);
+      weightIn.addEventListener('input', onEdit);
+
+      // Check button: log the set, or un-log it
+      const check = document.createElement('button');
+      check.className = 'check' + (logged ? ' done' : '');
+      check.textContent = '✓';
+      check.setAttribute('aria-label', logged ? `Undo set ${label}` : `Log set ${label}`);
+      check.addEventListener('click', () => {
+        const current = sets.find(s => s.date === date && s.slot === slot);
+        if (current) {
+          // Un-check: remove the set but keep the numbers in the boxes
+          sets = sets.filter(s => s !== current);
+          drafts[draftKey] = { reps: current.reps, weight: current.weight };
+          saveSets();
+          render();
+          return;
+        }
+        if (repsIn.value === '') {        // need at least the reps
+          repsIn.classList.add('missing');
+          repsIn.focus();
+          return;
+        }
+        sets.push({
+          id: Date.now(),
+          date,
+          lift: ex.lift,
+          weight: Number(weightIn.value) || 0,
+          reps: Number(repsIn.value),
+          slot,
+          warm: !!row.warm,
+        });
+        delete drafts[draftKey];
+        saveSets();
+        render();
+        startRest(row.warm ? 60 : ex.rest);   // shorter rest after a warm-up
+      });
+
+      div.append(num, prev, repsIn, weightIn, check);
+      return div;
+    }
+
+    // ============================================================
+    // HOME DASHBOARD
+    // ============================================================
+    const GOAL = 315;
+    const TEST_DAY = '2026-12-31';
+
+    // Estimated one-rep max (Epley formula): weight × (1 + reps / 30)
+    function epley(weight, reps) { return reps <= 1 ? weight : weight * (1 + reps / 30); }
+
+    // Whole days from one date to another
+    function daysBetween(a, b) {
+      const toUTC = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+      return Math.round((toUTC(b) - toUTC(a)) / 86400000);
+    }
+
+    // "2026-12-07" → "Dec 7"
+    function shortDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+
+    function renderDashboard(keepHomeBw = false) {
+      const today = todayString();
+      $('homeSub').textContent = `Test day ${prettyDate(TEST_DAY)} · today is ${prettyDate(today)}`;
+
+      // ----- Squat sessions: heaviest working set per day -----
+      const squatDays = {};
+      for (const s of sets) {
+        if (s.lift !== 'Squat' || s.warm) continue;
+        const day = (squatDays[s.date] ||= { date: s.date, weight: 0, reps: 0, est: 0 });
+        if (s.weight > day.weight || (s.weight === day.weight && s.reps > day.reps)) {
+          day.weight = s.weight;
+          day.reps = s.reps;
+        }
+        day.est = Math.max(day.est, epley(s.weight, s.reps));
+      }
+      const squats = Object.values(squatDays).sort((a, b) => a.date.localeCompare(b.date));
+
+      // ----- Headline numbers -----
+      const daysLeft = daysBetween(today, TEST_DAY);
+      $('stDays').textContent = daysLeft >= 0 ? daysLeft : '—';
+      $('stDaysSub').textContent = daysLeft > 0 ? prettyDate(TEST_DAY) : daysLeft === 0 ? 'Test day is today' : 'Test day has passed';
+
+      const heaviest = squats.reduce((best, d) =>
+        !best || d.weight > best.weight || (d.weight === best.weight && d.reps > best.reps) ? d : best, null);
+      $('stBest').innerHTML = heaviest ? `${heaviest.weight} <small>lb</small>` : '—';
+      $('stBestSub').textContent = heaviest ? `× ${heaviest.reps} on ${shortDate(heaviest.date)}` : 'No squats logged';
+
+      const bestEst = squats.reduce((best, d) => (!best || d.est > best.est ? d : best), null);
+      if (bestEst) {
+        const set = sets.filter(s => s.date === bestEst.date && s.lift === 'Squat' && !s.warm)
+          .reduce((a, b) => (epley(b.weight, b.reps) > epley(a.weight, a.reps) ? b : a));
+        $('stMax').innerHTML = `${Math.round(bestEst.est)} <small>lb</small>`;
+        $('stMaxSub').textContent = `From ${set.weight} × ${set.reps} (Epley)`;
+      } else {
+        $('stMax').textContent = '—';
+        $('stMaxSub').textContent = '';
+      }
+
+      const bwDates = Object.keys(bodyweight).sort();
+      if (bwDates.length) {
+        const last = bwDates[bwDates.length - 1];
+        const change = bodyweight[last] - bodyweight[bwDates[0]];
+        $('stBw').innerHTML = `${bodyweight[last].toFixed(1)} <small>lb</small>`;
+        $('stBwSub').textContent = bwDates.length > 1
+          ? `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)} since ${shortDate(bwDates[0])}`
+          : `on ${shortDate(last)}`;
+      } else {
+        $('stBw').textContent = '—';
+        $('stBwSub').textContent = 'Not logged yet';
+      }
+      if (!keepHomeBw) $('homeBw').value = bodyweight[today] ?? '';
+
+      // ----- Next workout -----
+      const next = Object.keys(PLAN).sort().find(d => d >= today);
+      const nextCard = $('nextCard');
+      nextCard.innerHTML = '';
+      if (next) {
+        const planned = buildExercises(next);
+        const totalSets = planned.reduce((n, ex) => n + ex.rows.length, 0);
+        const doneSets = sets.filter(s => s.date === next).length;
+        nextCard.innerHTML = `
+          <div class="eyebrow">${next === today ? 'Today' : 'Next workout'}</div>
+          <div class="big"></div>
+          <div class="small"></div>`;
+        nextCard.querySelector('.big').textContent = `${PLAN[next].title} · ${prettyDate(next)}`;
+        nextCard.querySelector('.small').textContent =
+          planned.map(ex => ex.lift).slice(0, 3).join(', ') + (planned.length > 3 ? ` +${planned.length - 3} more` : '') +
+          ` · ${doneSets ? `${doneSets} of ${totalSets} sets done` : `${totalSets} sets`} ›`;
+        nextCard.onclick = () => openDate(next);
+      } else {
+        nextCard.innerHTML = '<div class="eyebrow">Plan complete</div><div class="big">No more planned workouts</div>';
+        nextCard.onclick = null;
+      }
+
+      // ----- This week -----
+      const monday = mondayOf(today);
+      const weekDates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+      const mini = $('weekMini');
+      mini.innerHTML = '';
+      for (const d of weekDates) mini.appendChild(dayButton(d, null, true));
+      const plannedDays = weekDates.filter(d => PLAN[d]).length;
+      const doneDays = weekDates.filter(d => PLAN[d] && dayStatus(d) === 'done').length;
+      const weekSets = sets.filter(s => weekDates.includes(s.date) && !s.warm).length;
+      $('weekMeta').textContent = `${doneDays} of ${plannedDays} workouts · ${weekSets} sets`;
+
+      // ----- Charts -----
+      lineChart($('squatChart'), squats.map(d => ({
+        date: d.date,
+        y: d.weight,
+        tip: `<b>${shortDate(d.date)}</b><br>${d.weight} lb × ${d.reps}<br>Est. max ${Math.round(d.est)} lb`,
+      })), { goal: GOAL, goalLabel: `Goal ${GOAL}` });
+
+      lineChart($('bwChart'), bwDates.map(d => ({
+        date: d,
+        y: bodyweight[d],
+        tip: `<b>${shortDate(d)}</b><br>${bodyweight[d].toFixed(1)} lb`,
+      })), { emptyText: 'Enter your body weight above, or on any day in Workout.', fmt: v => v.toFixed(1) });
+
+      const weeks = Array.from({ length: 8 }, (_, i) => addDays(monday, (i - 7) * 7));
+      barChart($('volChart'), weeks.map(w => {
+        const count = sets.filter(s => !s.warm && s.date >= w && s.date <= addDays(w, 6)).length;
+        return { label: shortDate(w), value: count, tip: `<b>Week of ${shortDate(w)}</b><br>${count} sets` };
+      }));
+
+      // ----- Best lift per exercise -----
+      const best = {};
+      for (const s of sets) {
+        if (s.warm) continue;
+        const b = best[s.lift];
+        if (!b || s.weight > b.weight || (s.weight === b.weight && s.reps > b.reps)) best[s.lift] = s;
+      }
+      const table = $('bestTable');
+      table.innerHTML = '';
+      const order = name => { const i = lifts.indexOf(name); return i < 0 ? 999 : i; };
+      for (const s of Object.values(best).sort((a, b) => order(a.lift) - order(b.lift))) {
+        const row = document.createElement('button');
+        row.className = 'best-row';
+        const name = document.createElement('span');
+        name.textContent = s.lift;
+        const val = document.createElement('span');
+        val.className = 'val';
+        val.textContent = s.weight ? `${s.weight} lb × ${s.reps}` : `${s.reps} reps`;
+        const when = document.createElement('span');
+        when.className = 'when';
+        when.textContent = shortDate(s.date);
+        val.appendChild(when);
+        row.append(name, val);
+        row.addEventListener('click', () => openDate(s.date));
+        table.appendChild(row);
+      }
+      if (!table.children.length) table.innerHTML = '<p class="empty">No sets logged yet.</p>';
+    }
+
+    // ============================================================
+    // CHARTS (plain SVG; one series each, tap or hover for values)
+    // ============================================================
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const CHART = { w: 340, h: 180, left: 34, right: 12, top: 22, bottom: 24 };
+    const COLOR = { line: '#0a84ff', grid: '#2c2c2e', axis: '#8e8e93', surface: '#1c1c1e', goal: '#aeaeb2' };
+
+    // Make an SVG element with attributes
+    function svgEl(tag, attrs = {}, text) {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (text != null) el.textContent = text;
+      return el;
+    }
+
+    // 3–5 round-number gridlines between lo and hi
+    function niceTicks(lo, hi) {
+      const range = hi - lo || 1;
+      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => range / s <= 5) || 500;
+      const ticks = [];
+      for (let v = Math.floor(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(v);
+      return ticks;
+    }
+
+    // Shared tooltip behavior: find the nearest point to the finger/mouse.
+    function attachTooltip(wrap, svg, xs, onPick) {
+      const tip = document.createElement('div');
+      tip.className = 'tip';
+      wrap.appendChild(tip);
+      function pick(evt) {
+        const rect = svg.getBoundingClientRect();
+        const x = (evt.clientX - rect.left) / rect.width * CHART.w;
+        let i = 0;
+        xs.forEach((px, j) => { if (Math.abs(px - x) < Math.abs(xs[i] - x)) i = j; });
+        const html = onPick(i);
+        tip.innerHTML = html;
+        tip.style.display = 'block';
+        const pct = Math.min(82, Math.max(18, xs[i] / CHART.w * 100));
+        tip.style.left = pct + '%';
+      }
+      svg.addEventListener('pointermove', pick);
+      svg.addEventListener('pointerdown', pick);
+      svg.addEventListener('pointerleave', e => {
+        if (e.pointerType === 'mouse') { tip.style.display = 'none'; onPick(-1); }
+      });
+    }
+
+    // Line chart over time. points: [{ date, y, tip }]
+    function lineChart(wrap, points, opts = {}) {
+      wrap.innerHTML = '';
+      if (!points.length) {
+        wrap.innerHTML = `<div class="empty-chart">${opts.emptyText || 'No data yet.'}</div>`;
+        return;
+      }
+      const { w, h, left, right, top, bottom } = CHART;
+      const svg = svgEl('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img' });
+
+      // Scales
+      const times = points.map(p => daysBetween(points[0].date, p.date));
+      const span = times[times.length - 1] || 1;
+      const x = t => points.length === 1 ? (left + w - right) / 2 : left + (t / span) * (w - left - right);
+      const ys = points.map(p => p.y).concat(opts.goal != null ? [opts.goal] : []);
+      let lo = Math.min(...ys), hi = Math.max(...ys);
+      const pad = Math.max((hi - lo) * 0.12, 2);
+      lo -= pad; hi += pad;
+      const ticks = niceTicks(lo, hi);
+      lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+      const y = v => top + (1 - (v - lo) / (hi - lo)) * (h - top - bottom);
+
+      // Gridlines + y labels (recessive)
+      for (const t of ticks) {
+        svg.appendChild(svgEl('line', { x1: left, x2: w - right, y1: y(t), y2: y(t), stroke: COLOR.grid, 'stroke-width': 1 }));
+        svg.appendChild(svgEl('text', { x: left - 6, y: y(t) + 3.5, 'text-anchor': 'end', 'font-size': 10, fill: COLOR.axis }, t));
+      }
+
+      // X labels: first and last date (and the middle when there's room)
+      const xIdx = points.length > 2 ? [0, Math.floor((points.length - 1) / 2), points.length - 1] : [...new Set([0, points.length - 1])];
+      xIdx.forEach((i, k) => {
+        const anchor = points.length === 1 ? 'middle' : k === 0 ? 'start' : k === xIdx.length - 1 ? 'end' : 'middle';
+        svg.appendChild(svgEl('text', { x: x(times[i]), y: h - 6, 'text-anchor': anchor, 'font-size': 10, fill: COLOR.axis }, shortDate(points[i].date)));
+      });
+
+      // Goal line (dashed) with its label
+      if (opts.goal != null) {
+        svg.appendChild(svgEl('line', { x1: left, x2: w - right, y1: y(opts.goal), y2: y(opts.goal), stroke: COLOR.goal, 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+        svg.appendChild(svgEl('text', { x: w - right, y: y(opts.goal) - 6, 'text-anchor': 'end', 'font-size': 10.5, 'font-weight': 600, fill: COLOR.goal }, opts.goalLabel || opts.goal));
+      }
+
+      // The line and its markers
+      if (points.length > 1) {
+        const d = points.map((p, i) => `${i ? 'L' : 'M'}${x(times[i]).toFixed(1)},${y(p.y).toFixed(1)}`).join(' ');
+        svg.appendChild(svgEl('path', { d, fill: 'none', stroke: COLOR.line, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      }
+      const xs = points.map((p, i) => x(times[i]));
+      const marks = points.map((p, i) => {
+        const c = svgEl('circle', { cx: xs[i], cy: y(p.y), r: 4, fill: COLOR.line, stroke: COLOR.surface, 'stroke-width': 2 });
+        svg.appendChild(c);
+        return c;
+      });
+
+      // Label the latest value directly
+      const lastI = points.length - 1;
+      svg.appendChild(svgEl('text', {
+        x: Math.min(xs[lastI], w - right), y: y(points[lastI].y) - 9,
+        'text-anchor': points.length === 1 ? 'middle' : 'end', 'font-size': 11, 'font-weight': 700, fill: '#fff',
+      }, opts.fmt ? opts.fmt(points[lastI].y) : points[lastI].y));
+
+      // Crosshair for the tooltip
+      const cross = svgEl('line', { y1: top, y2: h - bottom, stroke: COLOR.axis, 'stroke-width': 1, visibility: 'hidden' });
+      svg.insertBefore(cross, svg.firstChild);
+
+      wrap.appendChild(svg);
+      if (points.length === 1) {
+        const note = document.createElement('div');
+        note.className = 'card-meta';
+        note.textContent = 'Log a few more days to see a trend.';
+        wrap.appendChild(note);
+      }
+      attachTooltip(wrap, svg, xs, i => {
+        marks.forEach((m, j) => m.setAttribute('r', j === i ? 6 : 4));
+        if (i < 0) { cross.setAttribute('visibility', 'hidden'); return ''; }
+        cross.setAttribute('x1', xs[i]); cross.setAttribute('x2', xs[i]);
+        cross.setAttribute('visibility', 'visible');
+        return points[i].tip;
+      });
+    }
+
+    // Bar chart. bars: [{ label, value, tip }]
+    function barChart(wrap, bars) {
+      wrap.innerHTML = '';
+      const { w, h, left, right, top, bottom } = CHART;
+      const svg = svgEl('svg', { viewBox: `0 0 ${w} ${h}`, role: 'img' });
+      const hi = Math.max(...bars.map(b => b.value), 1);
+      const ticks = niceTicks(0, hi);
+      const max = ticks[ticks.length - 1];
+      const y = v => top + (1 - v / max) * (h - top - bottom);
+      const band = (w - left - right) / bars.length;
+      const barW = Math.min(26, band * 0.62);
+
+      for (const t of ticks) {
+        svg.appendChild(svgEl('line', { x1: left, x2: w - right, y1: y(t), y2: y(t), stroke: COLOR.grid, 'stroke-width': 1 }));
+        svg.appendChild(svgEl('text', { x: left - 6, y: y(t) + 3.5, 'text-anchor': 'end', 'font-size': 10, fill: COLOR.axis }, t));
+      }
+
+      const xs = [];
+      const rects = bars.map((b, i) => {
+        const cx = left + band * (i + 0.5);
+        xs.push(cx);
+        const x0 = cx - barW / 2, y0 = y(b.value), base = y(0), r = Math.min(4, (base - y0) / 2);
+        // Rounded top, square bottom on the baseline
+        const d = b.value > 0
+          ? `M${x0},${base} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + barW - r} Q${x0 + barW},${y0} ${x0 + barW},${y0 + r} V${base} Z`
+          : '';
+        const p = svgEl('path', { d, fill: COLOR.line });
+        svg.appendChild(p);
+        // Week labels: every other one so they don't collide
+        if ((bars.length - 1 - i) % 2 === 0) {   // always includes this week
+          svg.appendChild(svgEl('text', { x: cx, y: h - 6, 'text-anchor': 'middle', 'font-size': 10, fill: COLOR.axis }, b.label));
+        }
+        return p;
+      });
+
+      // Label this week's bar directly
+      const last = bars[bars.length - 1];
+      svg.appendChild(svgEl('text', { x: xs[xs.length - 1], y: y(last.value) - 6, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#fff' }, last.value));
+
+      wrap.appendChild(svg);
+      attachTooltip(wrap, svg, xs, i => {
+        rects.forEach((r, j) => r.setAttribute('opacity', i < 0 || j === i ? 1 : 0.45));
+        return i < 0 ? '' : bars[i].tip;
+      });
+    }
+
+    // ============================================================
+    // 6. HISTORY (grouped by date, newest first, delete on each row)
+    // ============================================================
+    function renderHistory() {
+      const box = $('history');
+      box.innerHTML = '';
+
+      if (!sets.length) {
+        box.innerHTML = '<p class="empty">No sets logged yet.</p>';
+        return;
+      }
+
+      const byDate = {};
+      for (const s of sets) (byDate[s.date] ||= []).push(s);
+
+      for (const date of Object.keys(byDate).sort().reverse()) {
+        const card = document.createElement('section');
+        card.className = 'card hist-day';
+
+        // Tap the date to open that day on the Workout tab
+        const title = document.createElement('button');
+        title.className = 'hist-date link';
+        title.textContent = prettyDate(date, true) + (PLAN[date] ? ` · ${PLAN[date].title}` : '');
+        title.addEventListener('click', () => openDate(date));
+        card.appendChild(title);
+
+        // Newest set first within the day
+        for (const s of byDate[date].sort((a, b) => b.id - a.id)) {
+          const row = document.createElement('div');
+          row.className = 'hist-row';
+
+          const what = document.createElement('div');
+          what.className = 'what';
+          what.textContent = s.lift;                    // textContent = safe for typed names
+          const detail = document.createElement('small');
+          detail.textContent = `${s.reps} × ${s.weight} lb${s.warm ? ' · warm-up' : ''}`;
+          what.appendChild(detail);
+
+          // Flag anything the log didn't record exactly
+          if (s.note) {
+            const note = document.createElement('small');
+            note.className = 'hist-note';
+            note.textContent = '⚠︎ ' + s.note;
+            what.appendChild(note);
+          }
+
+          const del = document.createElement('button');
+          del.className = 'delete';
+          del.textContent = '✕';
+          del.setAttribute('aria-label', `Delete ${s.lift} set`);
+          del.addEventListener('click', () => {
+            if (!confirm('Delete this set?')) return;
+            sets = sets.filter(x => x.id !== s.id);
+            saveSets();
+            render();
+          });
+
+          row.append(what, del);
+          card.appendChild(row);
+        }
+        box.appendChild(card);
+      }
+    }
+
+    // ============================================================
+    // 7. DURATION (from your first logged set of the day)
+    // ============================================================
+    function updateDuration() {
+      const date = $('date').value;
+      const ids = sets.filter(s => s.date === date).map(s => s.id);
+      let seconds = 0;
+      if (ids.length) {
+        const start = Math.min(...ids);
+        const end = date === todayString() ? Date.now() : Math.max(...ids);
+        seconds = Math.max(0, Math.floor((end - start) / 1000));
+      }
+      const h = String(Math.floor(seconds / 3600)).padStart(2, '0');
+      const m = String(Math.floor(seconds / 60) % 60).padStart(2, '0');
+      const s = String(seconds % 60).padStart(2, '0');
+      $('duration').textContent = `${h}:${m}:${s}`;
+    }
+    setInterval(updateDuration, 1000);
+
+    // ============================================================
+    // 8. REST TIMER
+    // ============================================================
+    let restEnd = 0, restTotal = 0, restTick = null;
+
+    function startRest(seconds) {
+      if (!seconds) return;
+      restTotal = seconds;
+      restEnd = Date.now() + seconds * 1000;
+      $('restBar').classList.add('show');
+      clearInterval(restTick);
+      restTick = setInterval(tickRest, 250);
+      tickRest();
+    }
+
+    function tickRest() {
+      const left = (restEnd - Date.now()) / 1000;
+      if (left <= 0) {
+        clearInterval(restTick);
+        $('restLabel').textContent = 'Rest done';
+        $('restTime').textContent = 'Go!';
+        $('restProgress').style.width = '100%';
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+        setTimeout(stopRest, 4000);
+        return;
+      }
+      $('restLabel').textContent = 'Rest';
+      $('restTime').textContent = mmss(left);
+      $('restProgress').style.width = `${100 * (1 - left / restTotal)}%`;
+    }
+
+    function stopRest() {
+      clearInterval(restTick);
+      $('restBar').classList.remove('show');
+    }
+
+    $('restPlus').addEventListener('click', () => { restEnd += 15000; restTotal += 15; tickRest(); });
+    $('restMinus').addEventListener('click', () => { restEnd -= 15000; tickRest(); });
+    $('restSkip').addEventListener('click', stopRest);
+
+    // ============================================================
+    // 9. NOTES, ADD EXERCISE, DATE CONTROLS
+    // ============================================================
+
+    // Workout notes: saved per date as you type
+    function autoGrow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+    $('notes').addEventListener('input', e => {
+      session($('date').value).notes = e.target.value;
+      saveSessions();
+      autoGrow(e.target);
+    });
+
+    // "Add exercise" dropdown
+    function renderLiftOptions() {
+      const sel = $('liftSelect');
+      sel.innerHTML = '';
+      for (const name of lifts) sel.add(new Option(name, name));
+      sel.add(new Option('+ New exercise…', ADD_NEW));
+    }
+    $('liftSelect').addEventListener('change', () => {
+      const adding = $('liftSelect').value === ADD_NEW;
+      $('newLift').style.display = adding ? 'block' : 'none';
+      if (adding) $('newLift').focus();
+    });
+
+    $('addExBtn').addEventListener('click', () => {
+      let lift = $('liftSelect').value;
+      if (lift === ADD_NEW) {
+        lift = $('newLift').value.trim();
+        if (!lift) { $('newLift').focus(); return; }
+        const existing = lifts.find(l => l.toLowerCase() === lift.toLowerCase());
+        if (existing) lift = existing;
+        else { lifts.push(lift); saveLifts(); renderLiftOptions(); }
+        $('newLift').value = '';
+        $('newLift').style.display = 'none';
+      }
+      const ses = session($('date').value);
+      if (!ses.extraLifts.includes(lift)) ses.extraLifts.push(lift);
+      saveSessions();
+      render();
+      // Jump to the new card
+      const cards = $('exercises').children;
+      cards[cards.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    // Changing the date loads that day's workout
+    $('date').addEventListener('change', () => { if ($('date').value) render(); });
+    $('todayBtn').addEventListener('click', () => { $('date').value = todayString(); render(); });
+    $('prevWeek').addEventListener('click', () => { $('date').value = addDays($('date').value, -7); render(); });
+    $('nextWeek').addEventListener('click', () => { $('date').value = addDays($('date').value, 7); render(); });
+
+    // Body weight: on the workout card (any date) and on Home (today)
+    $('bw').addEventListener('input', e => {
+      setBodyweight($('date').value, e.target.value);
+      renderDashboard();
+    });
+    $('homeBw').addEventListener('input', e => {
+      setBodyweight(todayString(), e.target.value);
+      if ($('date').value === todayString()) $('bw').value = e.target.value;
+      renderDashboard(true);   // true = don't overwrite the box you're typing in
+    });
+
+    // ============================================================
+    // BACKUP AND RESTORE
+    //   Export: everything in one .json file.
+    //   Restore: adds what's missing; anything already here is kept.
+    // ============================================================
+    const LAST_BACKUP_KEY = 'liftTracker.lastBackup';
+
+    function backupData() {
+      return {
+        app: 'lift-tracker',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        sets, sessions, bodyweight, lifts,
+      };
+    }
+
+    async function exportBackup() {
+      const name = `lift-tracker-backup-${todayString()}.json`;
+      const blob = new Blob([JSON.stringify(backupData(), null, 2)], { type: 'application/json' });
+      const file = new File([blob], name, { type: 'application/json' });
+
+      try {
+        // On a phone: open the share sheet (Save to Files, AirDrop, …)
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'Lift tracker backup' });
+        } else {
+          // On a computer: download the file
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') return;   // you closed the share sheet
+        alert('Could not export the backup: ' + err.message);
+        return;
+      }
+      localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
+      renderBackupStatus();
+    }
+
+    // Merge a backup into this device. Returns counts of what was added.
+    function restoreBackup(data) {
+      const added = { sets: 0, bodyweight: 0, notes: 0 };
+
+      for (const s of data.sets || []) {
+        if (!s || !s.date || !s.lift || !s.slot) continue;
+        if (sets.some(x => x.date === s.date && x.slot === s.slot)) continue;   // already have this row
+        sets.push({ ...s, id: sets.some(x => x.id === s.id) ? Date.now() + Math.random() : s.id });
+        added.sets++;
+      }
+
+      for (const [date, bw] of Object.entries(data.bodyweight || {})) {
+        if (bodyweight[date] == null && typeof bw === 'number') { bodyweight[date] = bw; added.bodyweight++; }
+      }
+
+      for (const [date, ses] of Object.entries(data.sessions || {})) {
+        const mine = session(date);
+        if (!mine.notes && ses.notes) { mine.notes = ses.notes; added.notes++; }
+        for (const lift of ses.extraLifts || []) if (!mine.extraLifts.includes(lift)) mine.extraLifts.push(lift);
+        for (const [key, n] of Object.entries(ses.extraRows || {})) {
+          mine.extraRows[key] = Math.max(mine.extraRows[key] || 0, n);
+        }
+        if (ses.grind && !mine.grind) mine.grind = true;
+      }
+
+      for (const name of data.lifts || []) if (!lifts.includes(name)) lifts.push(name);
+
+      saveSets(); saveSessions(); saveBodyweight(); saveLifts();
+      renderLiftOptions();
+      render();
+      return added;
+    }
+
+    $('exportBtn').addEventListener('click', exportBackup);
+    $('importBtn').addEventListener('click', () => $('importFile').click());
+    $('importFile').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      e.target.value = '';                 // so picking the same file again still works
+      if (!file) return;
+      let data;
+      try {
+        data = JSON.parse(await file.text());
+      } catch {
+        alert('That file isn\'t a lift tracker backup (it couldn\'t be read).');
+        return;
+      }
+      if (data.app !== 'lift-tracker') {
+        alert('That file isn\'t a lift tracker backup.');
+        return;
+      }
+      const nNotes = Object.values(data.sessions || {}).filter(s => s.notes).length;
+      const ok = confirm(
+        `Restore this backup?\n\n${(data.sets || []).length} sets, ` +
+        `${Object.keys(data.bodyweight || {}).length} body weights, ${nNotes} day notes` +
+        (data.exportedAt ? `\nExported ${new Date(data.exportedAt).toLocaleString()}` : '') +
+        `\n\nAnything already on this device is kept.`
+      );
+      if (!ok) return;
+      const added = restoreBackup(data);
+      alert(`Restored: ${added.sets} sets, ${added.bodyweight} body weights, ${added.notes} notes added.`);
+    });
+
+    // "Last backup" line in the Backup card and on Home
+    function renderBackupStatus() {
+      const last = localStorage.getItem(LAST_BACKUP_KEY);
+      const days = last ? Math.floor((Date.now() - new Date(last)) / 86400000) : null;
+      const when = last == null ? 'Never backed up'
+        : days === 0 ? 'Last backup: today'
+        : `Last backup: ${days} day${days === 1 ? '' : 's'} ago`;
+      $('lastBackup').textContent = when;
+
+      const nudge = $('backupNudge');
+      nudge.innerHTML = '';
+      nudge.className = 'backup-nudge' + (days == null || days >= 7 ? ' stale' : '');
+      nudge.append(when + ' · ');
+      const b = document.createElement('b');
+      b.textContent = 'Back up now ›';
+      nudge.appendChild(b);
+    }
+    $('backupNudge').addEventListener('click', () => {
+      showView('history');
+      $('backupCard').scrollIntoView({ block: 'start' });
+    });
+
+    // ============================================================
+    // 10. START UP
+    // ============================================================
+    $('date').value = todayString();
+    renderLiftOptions();
+    render();
+    renderBackupStatus();
+    // Open the tab from the address (#workout, #history), or Home
+    const startView = location.hash.slice(1);
+    showView(['home', 'workout', 'history'].includes(startView) ? startView : 'home');
+
+    // Offline support (only when served from a web address, not a local file)
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js');
+    }
+  </script>
+</body>
+</html>
