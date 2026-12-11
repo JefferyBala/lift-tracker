@@ -2065,22 +2065,48 @@
       return added;
     }
 
+    // Finds "2026-12-01 176.0"-style pairs in any text (CSV, notes, or a
+    // backup that was converted to rich text). Returns { date: weight }.
+    function findBodyweights(text) {
+      const clean = text
+        .replace(/\\'[0-9a-f]{2}/gi, ' ')      // rich-text escaped characters
+        .replace(/\\[a-z]+-?\d* ?/gi, ' ');   // rich-text formatting words
+      const found = {};
+      const re = /(\d{4}-\d{2}-\d{2})[\s"',:;=|]*?(\d{2,3}(?:\.\d+)?)(?!\d|-)/g;
+      let m;
+      while ((m = re.exec(clean))) {
+        const w = Number(m[2]);
+        if (w >= 60 && w <= 500) found[m[1]] = w;
+      }
+      return found;
+    }
+
     $('exportBtn').addEventListener('click', exportBackup);
     $('importBtn').addEventListener('click', () => $('importFile').click());
     $('importFile').addEventListener('change', async e => {
       const file = e.target.files[0];
       e.target.value = '';                 // so picking the same file again still works
       if (!file) return;
-      let data;
-      try {
-        data = JSON.parse(await file.text());
-      } catch {
-        alert('That file isn\'t a lift tracker backup (it couldn\'t be read).');
+      // Strip a byte-order mark if the phone added one
+      const text = (await file.text()).replace(/^\uFEFF/, '').trim();
+      if (!text) {
+        alert('That file is empty. If it\'s in iCloud Drive, open it once in the Files app so it downloads, then try again.');
         return;
       }
-      if (data.app !== 'lift-tracker') {
-        alert('That file isn\'t a lift tracker backup.');
-        return;
+
+      let data = null;
+      try { data = JSON.parse(text); } catch { /* not plain JSON; try body weights below */ }
+
+      // Not a backup? Look for "date  weight" pairs instead, e.g. a text or CSV list,
+      // or a backup that got turned into a rich-text document on the way to the phone.
+      if (!data || data.app !== 'lift-tracker') {
+        const bw = findBodyweights(text);
+        if (Object.keys(bw).length) {
+          data = { app: 'lift-tracker', sets: [], sessions: {}, bodyweight: bw, lifts: [] };
+        } else {
+          alert(`That file isn't a lift tracker backup and has no body weights in it.\n\nFile: ${file.name}\nStarts with: ${text.slice(0, 60)}`);
+          return;
+        }
       }
       const nNotes = Object.values(data.sessions || {}).filter(s => s.notes).length;
       const ok = confirm(
