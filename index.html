@@ -302,6 +302,17 @@
     .hist-lift small { display: block; color: var(--muted); }
     .hist-lift small.hist-note { color: var(--orange); font-size: 0.78rem; margin-top: 2px; }
 
+    /* Import a plan */
+    .import-text {
+      width: 100%; min-height: 170px; margin-top: 10px; padding: 12px 14px;
+      background: var(--field); border: none; border-radius: 14px; resize: vertical;
+    }
+    .import-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-weight: 600; }
+    .import-row input { width: 160px; min-height: 48px; background: var(--field); border: none; border-radius: 12px; text-align: center; }
+    .preview-day { border-top: 1px solid var(--line); padding: 8px 0; margin-top: 8px; font-weight: 600; }
+    .preview-day small { display: block; color: var(--muted); font-weight: 400; margin-top: 2px; }
+    .preview-warn { color: var(--orange); font-size: 0.85rem; margin-top: 10px; white-space: pre-line; }
+
     /* Backup: one compact row at the top of History */
     .backup-card { padding: 14px 16px; }
     .backup-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -602,6 +613,18 @@
         <input type="text" id="newLift" placeholder="New exercise name" style="display:none">
         <button class="primary" id="addExBtn">Add to this workout</button>
       </section>
+
+      <!-- ===== Import a plan: paste text, preview, save ===== -->
+      <section class="card" id="importCard">
+        <div style="font-weight:700">Import a plan</div>
+        <div class="card-meta">Plan made in a Claude chat? Copy the request, send it in that chat, then paste the answer here.</div>
+        <button class="primary secondary" id="copyPromptBtn">Copy request for Claude</button>
+        <textarea class="import-text" id="planText" aria-label="Plan text" placeholder="Week 1&#10;Monday: Heavy legs&#10;Squat 3x5 @ 225, rest 3 min&#10;Leg press 3x10&#10;Tuesday: Chest&#10;Bench press 4x6-8 @ 155"></textarea>
+        <label class="import-row">Start date <input type="date" id="planStart"></label>
+        <label class="import-row">Times to run it <input type="number" id="planRepeat" inputmode="numeric" min="1" max="26" value="1"></label>
+        <button class="primary" id="planPreviewBtn">Preview</button>
+        <div id="planPreview"></div>
+      </section>
     </section>
 
     <!-- =========================================================
@@ -622,7 +645,7 @@
       </section>
 
       <div id="history"></div>
-      <div class="app-version">Data is stored only on this device · App version 6</div>
+      <div class="app-version">Data is stored only on this device · App version 7</div>
     </section>
   </main>
 
@@ -807,6 +830,19 @@
       saveBodyweight();
     }
 
+
+    // Imported plan days, laid over the built-in PLAN: { date: { title, exercises } }.
+    // null means "the built-in day was replaced by an import, show nothing".
+    const PLAN_KEY = 'liftTracker.plan';
+    const BUILT_IN_PLAN = { ...PLAN };
+    let importedPlan = JSON.parse(localStorage.getItem(PLAN_KEY)) || {};
+    function applyImportedPlan() {
+      for (const d of Object.keys(PLAN)) delete PLAN[d];
+      Object.assign(PLAN, BUILT_IN_PLAN, importedPlan);
+      for (const d of Object.keys(PLAN)) if (!PLAN[d]) delete PLAN[d];
+    }
+    function savePlan() { localStorage.setItem(PLAN_KEY, JSON.stringify(importedPlan)); applyImportedPlan(); }
+    applyImportedPlan();
 
     // Get (or create) the extras for one date.
     function session(date) {
@@ -1562,7 +1598,7 @@
           ` · ${doneSets ? `${doneSets} of ${totalSets} sets done` : `${totalSets} sets`} ›`;
         nextCard.onclick = () => openDate(next);
       } else {
-        nextCard.innerHTML = '<div class="eyebrow">Today</div><div class="big">Start a workout</div><div class="small">Nothing planned. Add exercises as you go ›</div>';
+        nextCard.innerHTML = '<div class="eyebrow">Today</div><div class="big">Start a workout</div><div class="small">Nothing planned. Add exercises or import a plan ›</div>';
         nextCard.onclick = () => openDate(today);
       }
 
@@ -2015,6 +2051,273 @@
     $('prevWeek').addEventListener('click', () => { $('date').value = addDays($('date').value, -7); render(); });
     $('nextWeek').addEventListener('click', () => { $('date').value = addDays($('date').value, 7); render(); });
 
+    // ============================================================
+    // IMPORT A PLAN FROM TEXT
+    //   "Week 2"                               starts a week (optional)
+    //   "Monday: Heavy legs" or "Day 1: ..."   starts a day
+    //   "Squat 3x5 @ 225, rest 3 min"          one exercise
+    //   "Bench press 1x1 @ 225, 3x3 @ 205"     sets at different weights
+    //   "Mon: Squat 3x5 @ 225, Leg press 3x10" a whole day on one line
+    // ============================================================
+    const DAY_RE   = /^\(?(mon|tue|wed|thu|fri|sat|sun)(?:s|nes|rs?|ur)?(?:day)?\b\)?\.?\s*[:,\-–—]*\s*(.*)$/i;
+    const WEEK_RE  = /^weeks?\s*(\d+)(?:\s*(?:-|–|—|to)\s*(\d+))?\b/i;
+    const GROUP    = '(\\d+)\\s*(?:sets?\\s*(?:of|x|×)?|x|×)\\s*(\\d+(?:\\s*[-–]\\s*\\d+)?|amrap|max)\\b(?:\\s*(sec(?:onds?|s)?|s)\\b)?(?:\\s*reps?\\b)?(?:\\s*((?:per|each|/)\\s*(?:leg|side|arm)|each)\\b)?';
+    const GROUP_RE = new RegExp(GROUP, 'i');
+
+    // "Squat 3x5 @ 225, Leg press 3x10" → one piece of text per exercise
+    function splitExercises(line) {
+      const out = [];
+      for (const part of line.split(/[,;]/)) {
+        const m = part.match(GROUP_RE);
+        const before = m ? part.slice(0, m.index).replace(/\b(then|and|warm-?\s?ups?|working|top|back-?\s?offs?|sets?)\b/gi, '') : '';
+        const hasSets = out.length && GROUP_RE.test(out[out.length - 1]);
+        if (!out.length || (m && /[a-z]/i.test(before) && hasSets)) out.push(part);
+        else out[out.length - 1] += ',' + part;
+      }
+      return out;
+    }
+
+    // "Bench press 3x6-8 @ 185, rest 2 min, pause each rep" → a plan exercise
+    function parseExercise(text) {
+      const groups = [...text.matchAll(new RegExp(GROUP, 'gi'))];
+      if (!groups.length) return null;
+      const strip = s => s.replace(/^[\s,:;@()\-–—.]+|[\s,:;@(\-–—]+$/g, '');
+
+      let name = text.slice(0, groups[0].index);
+      let firstWarm = false, nameWeight = null;
+      name = name.replace(/[\s,(:\-–—]*\bwarm-?\s?ups?\b[\s:]*$/i, () => { firstWarm = true; return ''; });
+      name = name.replace(/@?\s*(\d+(?:\.\d+)?)\s*lbs?\b[\s,:]*$/i, (_, w) => { nameWeight = Number(w); return ''; });
+      name = strip(name);
+      if (!/[a-z]/i.test(name)) return null;
+      const lift = lifts.find(l => l.toLowerCase() === name.toLowerCase()) || name;
+
+      let rest = 'As needed';
+      const notes = [];
+      let warmNext = firstWarm;
+      const parsed = groups.map((g, i) => {
+        let tail = text.slice(g.index + g[0].length, groups[i + 1]?.index);
+        const warm = warmNext;
+        warmNext = false;
+        if (groups[i + 1]) tail = tail.replace(/\bwarm-?\s?ups?\b[\s:]*$/i, () => { warmNext = true; return ''; }).replace(/\b(then|and)\b\s*$/i, '');
+        const time = '(\\d+(?:\\.\\d+)?(?:\\s*[-–]\\s*\\d+(?:\\.\\d+)?)?)\\s*(min|m|sec|s)(?:ute|ond)?s?\\b\\.?';
+        tail = tail.replace(new RegExp(`\\brest(?:\\s*(?:for|of))?\\s*:?\\s*${time}|${time}\\s*rest\\b`, 'i'), (_, a, au, b, bu) => {
+          rest = `${(a || b).replace(/\s*[-–]\s*/, '-')} ${/^m/i.test(au || bu) ? 'min' : 'sec'}`;
+          return '';
+        });
+        let weight = i === 0 ? nameWeight : null;
+        // Pounds only. "75%" and "80 kg" stay in the note, with the weight left blank.
+        tail = tail.replace(/(?:^\s*[x×]?|@|\bat\b)\s*(\d+(?:\.\d+)?)(\s*[-–]\s*\d+(?:\.\d+)?)?(?![\d.])(?!\s*(?:%|kg|min|sec|reps?|rir|rpe|-?\s?second|\/))\s*(?:lbs?\b|pounds?\b|#)?/i, (_, w, range) => {
+          weight = Number(w);
+          if (range) notes.push(`${w}${range.replace(/\s/g, '')} lb`);
+          return '';
+        });
+        tail = tail.replace(/@?\s*\b(bodyweight|bw)\b/i, () => { weight ??= 0; return ''; });
+        const note = strip(tail.replace(/\(\s*\)/g, '').replace(/,\s*,/g, ','));
+        if (/[a-z%]/i.test(note)) notes.push(note);
+        const reps = g[2].replace(/\s*[-–]\s*/, '-');
+        return { count: Math.min(20, Number(g[1]) || 1), reps, weight, warm,
+          text: `${g[1]} x ${/^\d/.test(reps) ? reps : 'max'}${g[3] ? ' sec' : ''}${g[4] ? ' ' + g[4] : ''}`, timed: !!g[3] };
+      });
+
+      const e = { lift, weight: parsed[0].weight, sets: parsed.map(g => g.text).join(', '), rest };
+      if (notes.length) e.note = notes.join('. ');
+      if (parsed.length > 1 || parsed[0].warm) {
+        e.weight = null;
+        e.rows = parsed.flatMap(g => Array.from({ length: g.count }, () =>
+          ({ weight: g.weight, reps: g.timed ? null : parseInt(g.reps, 10) || null, ...(g.warm && { warm: true }) })));
+      }
+      return e;
+    }
+
+    // Whole text → { weeks: { 1: [{ dow | n, title, exercises }] }, skipped: [lines] }
+    function parsePlan(text) {
+      const weeks = {}, skipped = [];
+      let current = [1], days = null;         // days = the day being filled, one copy per week in "Weeks 1-3"
+      const startDay = info => {
+        days = current.map(w => {
+          const list = (weeks[w] ||= []);
+          let d = list.find(x => x.dow === info.dow && x.n === info.n);
+          if (!d) list.push(d = { ...info, title: info.title || 'Workout', exercises: [] });
+          return d;
+        });
+      };
+
+      for (const raw of text.split(/\r?\n/)) {
+        let line = raw.replace(/[*_`#]+/g, ' ').replace(/\|/g, ' ').replace(/^\s*(?:[-•–]\s+|\d+[.)]\s+)/, '').replace(/\s+/g, ' ').trim();
+        if (!/[a-z0-9]/i.test(line)) continue;
+
+        const wk = line.match(WEEK_RE);
+        if (wk && !GROUP_RE.test(line)) {
+          const a = Number(wk[1]), b = Math.min(Number(wk[2] || a), a + 51);
+          current = Array.from({ length: Math.max(1, b - a + 1) }, (_, i) => a + i);
+          days = null;
+          continue;
+        }
+
+        const dayN = line.match(/^day\s*(\d+)\b\s*[:,\-–—]*\s*(.*)$/i);
+        const wd = (dayN ? dayN[2] : line).match(DAY_RE);
+        if (dayN || wd) {
+          line = wd ? wd[2] : dayN[2];
+          let title = '';
+          const colon = line.match(/^([^:]*):\s*(.*)$/);
+          if (!GROUP_RE.test(line)) { title = line; line = ''; }
+          else if (colon && !GROUP_RE.test(colon[1])) { title = colon[1]; line = colon[2]; }
+          startDay({ dow: wd ? wd[1].toLowerCase() : null, n: wd ? null : Number(dayN[1]), title: title.replace(/[:\s]+$/, '') });
+          if (!line) continue;
+        }
+
+        const note = line.match(/^notes?\s*:\s*(.+)$/i);
+        if (note && days?.[0].exercises.length) {
+          for (const d of days) { const e = d.exercises.at(-1); e.note = e.note ? `${e.note}. ${note[1]}` : note[1]; }
+          continue;
+        }
+        const found = splitExercises(line).map(parseExercise);
+        if (found.some(e => !e)) skipped.push(raw.trim());
+        const good = found.filter(Boolean);
+        if (good.length && !days) startDay({ dow: null, n: 1 });
+        for (const e of good) for (const d of days) d.exercises.push(structuredClone(e));
+      }
+      for (const w of Object.keys(weeks)) {
+        weeks[w] = weeks[w].filter(d => d.exercises.length);
+        if (!weeks[w].length) delete weeks[w];
+      }
+      return { weeks, skipped };
+    }
+
+    // Put parsed weeks on the calendar. Each week is 7 days from the start date,
+    // and "Monday" is the Monday inside those 7 days.
+    function schedulePlan(weeks, start, repeat) {
+      const out = {};
+      const nums = Object.keys(weeks).map(Number);
+      if (!nums.length) return out;
+      const first = Math.min(...nums), length = Math.max(...nums) - first + 1;
+      const [y, m, d] = start.split('-').map(Number);
+      const startDow = new Date(y, m - 1, d).getDay();
+      for (let k = 0; k < repeat; k++) {
+        for (const w of nums) {
+          // "Day 1, 2, 3" without weekdays: leave rest days in between
+          const max = Math.max(...weeks[w].map(x => x.n || 0));
+          const gaps = max <= 3 ? [0, 2, 4] : max === 4 ? [0, 1, 3, 4] : null;
+          for (const day of weeks[w]) {
+            const offset = day.dow
+              ? (['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(day.dow) - startDow + 7) % 7
+              : gaps ? gaps[day.n - 1] ?? 0 : day.n - 1;
+            const date = addDays(start, (k * length + w - first) * 7 + offset);
+            const e = structuredClone(day.exercises);
+            if (out[date]) out[date].exercises.push(...e);
+            else out[date] = { title: day.title, exercises: e };
+          }
+        }
+      }
+      return out;
+    }
+
+    // Save it. Replaces every planned day from the start date on, except days
+    // you've already logged.
+    function importPlan(schedule, start) {
+      const logged = new Set(sets.map(s => s.date));
+      const dates = new Set([...Object.keys(PLAN), ...Object.keys(schedule)].filter(d => d >= start && !logged.has(d)));
+      for (const date of dates) {
+        importedPlan[date] = schedule[date] || null;
+        const ses = sessions[date];
+        if (ses) {     // old deletions and extra rows belonged to the old plan
+          delete ses.hiddenLifts;
+          delete ses.hiddenRows;
+          for (const k of Object.keys(ses.extraRows || {})) if (/^p\d+$/.test(k)) delete ses.extraRows[k];
+        }
+        for (const k of Object.keys(drafts)) if (k.startsWith(date + '|p')) delete drafts[k];
+        for (const e of schedule[date]?.exercises || []) if (!lifts.includes(e.lift)) lifts.push(e.lift);
+      }
+      savePlan(); saveSessions(); saveLifts();
+      renderLiftOptions();
+    }
+
+    $('planStart').value = addDays(mondayOf(todayString()), 7);
+    for (const id of ['planText', 'planStart', 'planRepeat']) {
+      $(id).addEventListener('input', () => { $('planPreview').innerHTML = ''; });   // preview is out of date
+    }
+
+    $('planPreviewBtn').addEventListener('click', () => {
+      const box = $('planPreview');
+      box.innerHTML = '';
+      const add = (className, text) => {
+        const el = document.createElement('div');
+        el.className = className;
+        el.textContent = text;
+        box.appendChild(el);
+        return el;
+      };
+      const start = $('planStart').value;
+      if (!start) { add('preview-warn', 'Pick a start date.'); return; }
+      const repeat = Math.min(26, Math.max(1, parseInt($('planRepeat').value, 10) || 1));
+      const { weeks, skipped } = parsePlan($('planText').value);
+      const schedule = schedulePlan(weeks, start, repeat);
+      const dates = Object.keys(schedule).sort();
+      if (!dates.length) {
+        add('preview-warn', 'No exercises found. Each one needs a name and sets, like "Bench press 3x5 @ 185".');
+        return;
+      }
+
+      if (skipped.length) add('preview-warn', `Couldn't read ${skipped.length} line${skipped.length === 1 ? '' : 's'}, so left out:\n${skipped.join('\n')}`);
+      const kept = dates.filter(d => sets.some(s => s.date === d));
+      if (kept.length) add('preview-warn', `Already logged, so not changed: ${kept.map(shortDate).join(', ')}`);
+      const replaced = plannedDates().filter(d => d >= start && !sets.some(s => s.date === d));
+      if (replaced.length) add('preview-warn', `Replaces ${replaced.length} planned workout${replaced.length === 1 ? '' : 's'} from ${shortDate(start)} on.`);
+
+      const isNew = dates.filter(d => !kept.includes(d));
+      for (const date of isNew) {
+        const el = add('preview-day', `${prettyDate(date)} · ${schedule[date].title}`);
+        for (const e of schedule[date].exercises) {
+          const line = document.createElement('small');
+          const weights = e.rows ? [...new Set(e.rows.map(x => x.weight))].filter(w => w != null).join(', ') : e.weight;
+          line.textContent = `${e.lift}: ${e.sets}${weights ? ` @ ${weights} lb` : ''}` +
+            `${e.rest !== 'As needed' ? `, rest ${e.rest}` : ''}${e.note ? ` (${e.note})` : ''}`;
+          el.appendChild(line);
+        }
+      }
+      if (!isNew.length) return;
+      const save = document.createElement('button');
+      save.className = 'primary';
+      save.textContent = `Import ${isNew.length} workout${isNew.length === 1 ? '' : 's'}`;
+      save.addEventListener('click', () => {
+        importPlan(schedule, start);
+        $('planText').value = '';
+        box.innerHTML = '';
+        openDate(isNew[0]);
+      });
+      box.appendChild(save);
+    });
+
+    // The message to send in the chat where the plan was made. It lists your
+    // exercise names so imported lifts line up with your history.
+    $('copyPromptBtn').addEventListener('click', async () => {
+      const prompt = `Rewrite the workout plan from this chat as plain text for my lifting app. Reply with only the plan, in one code block, in exactly this format:
+
+Week 1
+Monday: Workout title
+Exercise name 3x5 @ 185, rest 3 min
+Exercise name 3x8-10, rest 90 sec
+Exercise name warm-up 1x5 @ 135, 1x1 @ 225, 3x3 @ 205, rest 3 min
+Note: optional note about the exercise above
+
+Rules:
+- Write out every week in full, with the weekday for each workout.
+- One exercise per line, always as sets x reps.
+- Weights in pounds, never percentages. Leave out "@ weight" if there isn't one.
+- No commas in exercise names or titles.
+- Use these exact names when the exercise matches: ${lifts.join('; ')}`;
+      const btn = $('copyPromptBtn');
+      try {
+        await navigator.clipboard.writeText(prompt);
+        btn.textContent = 'Copied. Paste it in your chat';
+      } catch {
+        $('planText').value = prompt;       // no clipboard access: show it to copy by hand
+        $('planText').select();
+        btn.textContent = 'Copy the text below';
+      }
+      setTimeout(() => { btn.textContent = 'Copy request for Claude'; }, 4000);
+    });
+
     // Home chart: switch lifts
     $('chartLift').addEventListener('change', e => {
       localStorage.setItem(CHART_LIFT_KEY, e.target.value);
@@ -2044,7 +2347,7 @@
         app: 'lift-tracker',
         version: 1,
         exportedAt: new Date().toISOString(),
-        sets, sessions, bodyweight, lifts,
+        sets, sessions, bodyweight, lifts, plan: importedPlan,
       };
     }
 
@@ -2079,6 +2382,12 @@
     // Merge a backup into this device. Returns counts of what was added.
     function restoreBackup(data) {
       const added = { sets: 0, bodyweight: 0, notes: 0 };
+
+      // Imported plan days this device doesn't have (days already logged here are kept)
+      for (const [date, day] of Object.entries(data.plan || {})) {
+        if (!(date in importedPlan) && !sets.some(s => s.date === date)) importedPlan[date] = day;
+      }
+      savePlan();
 
       for (const s of data.sets || []) {
         if (!s || !s.date || !s.lift || !s.slot) continue;
