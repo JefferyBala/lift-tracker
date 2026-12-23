@@ -150,13 +150,15 @@
     }
     .tag.up   { background: #1f5a33; }
     .tag.warm { background: #8a5300; }
-    .tag.warn { background: #8a3a00; }
-    .grind {
-      display: flex; align-items: center; gap: 10px;
-      margin-top: 10px; min-height: 44px;
-      color: var(--muted); font-size: 0.9rem;
+    .edit-btn { color: var(--blue); font-weight: 600; min-height: 44px; min-width: 52px; text-align: right; margin: -10px 0 -10px 4px; }
+    .remove-set {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      background: #3a1d1d; color: var(--red);
+      font-weight: 800;
+      justify-self: center;
     }
-    .grind input { width: 22px; height: 22px; accent-color: var(--orange); flex-shrink: 0; }
+    .delete-ex { background: #3a1d1d; color: var(--red); font-weight: 600; border-radius: 999px; padding: 10px 16px; min-height: 44px; }
     .ex-count { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
 
     .ex-name { font-size: 1.2rem; font-weight: 700; }
@@ -281,25 +283,30 @@
 
     h2 { font-size: 1.2rem; margin: 28px 4px 0; }
 
-    .hist-day { padding: 14px 16px 6px; }
-    .hist-date { font-weight: 700; margin-bottom: 6px; }
-    .hist-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      border-top: 1px solid var(--line);
-      padding: 6px 0;
-    }
-    .hist-row .what { flex: 1; }
-    .hist-row .what small { color: var(--muted); display: block; }
-    .hist-row .what small.hist-note { color: var(--orange); font-size: 0.78rem; margin-top: 2px; }
-    .delete {
-      width: 44px; height: 44px;
-      border-radius: 12px;
-      background: #3a1d1d;
-      color: var(--red);
-      font-size: 1.1rem;
-    }
+    /* History: months hold workouts, workouts hold exercises. Tap to open or close. */
+    summary { cursor: pointer; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '›'; color: var(--muted); font-size: 1.3rem; line-height: 1; transition: transform 0.15s; }
+    details[open] > summary::after { transform: rotate(90deg); }
+    .hist-month > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 14px 4px 0; font-weight: 700; }
+    .hist-month > summary small { flex: 1; color: var(--muted); font-weight: 400; }
+    .hist-list { background: var(--card); border-radius: 18px; padding: 0 16px; }
+    .hist-day + .hist-day { border-top: 1px solid var(--line); }
+    .hist-day > summary { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 0; }
+    .hist-when { width: 34px; text-align: center; font-weight: 700; line-height: 1.15; }
+    .hist-when small { display: block; color: var(--muted); font-size: 0.7rem; font-weight: 600; }
+    .hist-what { flex: 1; min-width: 0; font-weight: 600; }
+    .hist-what small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+    .hist-body { padding-bottom: 6px; }
+    .hist-lift { padding: 5px 0; font-size: 0.95rem; }
+    .hist-lift small { display: block; color: var(--muted); }
+    .hist-lift small.hist-note { color: var(--orange); font-size: 0.78rem; margin-top: 2px; }
+
+    /* Backup: one compact row at the top of History */
+    .backup-card { padding: 14px 16px; }
+    .backup-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .backup-btns .primary { min-height: 46px; margin-top: 10px; }
+    .app-version { color: var(--muted); font-size: 0.75rem; text-align: center; margin-top: 20px; }
     .empty { color: var(--muted); text-align: center; padding: 20px 0; }
 
     /* ============================================================
@@ -454,8 +461,10 @@
     .best-row .val { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .best-row .when { color: var(--muted); font-size: 0.8rem; display: block; font-weight: 400; }
 
-    .hist-date.link { color: var(--text); cursor: pointer; min-height: 32px; text-align: left; width: 100%; }
-    .hist-date.link::after { content: ' ›'; color: var(--muted); }
+    .lift-pick {
+      width: 100%; min-height: 44px; margin-top: 10px; padding: 0 12px;
+      background: var(--field); border: none; border-radius: 12px;
+    }
 
     #restBar {
       position: fixed;
@@ -488,14 +497,14 @@
          ========================================================= -->
     <section id="view-home" class="view">
       <header class="home-head">
-        <div class="home-title">Squat 315</div>
+        <div class="home-title">Lift Tracker</div>
         <div class="home-sub" id="homeSub"></div>
       </header>
 
       <!-- Headline numbers -->
       <div class="stat-grid">
-        <div class="stat"><div class="stat-label">Days to test</div><div class="stat-value" id="stDays"></div><div class="stat-sub" id="stDaysSub"></div></div>
-        <div class="stat"><div class="stat-label">Heaviest squat</div><div class="stat-value" id="stBest"></div><div class="stat-sub" id="stBestSub"></div></div>
+        <div class="stat"><div class="stat-label">Workouts this month</div><div class="stat-value" id="stCount"></div><div class="stat-sub" id="stCountSub"></div></div>
+        <div class="stat"><div class="stat-label">Heaviest set</div><div class="stat-value" id="stBest"></div><div class="stat-sub" id="stBestSub"></div></div>
         <div class="stat"><div class="stat-label">Estimated max</div><div class="stat-value" id="stMax"></div><div class="stat-sub" id="stMaxSub"></div></div>
         <div class="stat"><div class="stat-label">Body weight</div><div class="stat-value" id="stBw"></div><div class="stat-sub" id="stBwSub"></div></div>
       </div>
@@ -512,11 +521,11 @@
         <div class="week-mini" id="weekMini"></div>
       </section>
 
-      <!-- Squat chart -->
+      <!-- Progress chart: pick any lift (also drives the two lift numbers up top) -->
       <section class="card">
-        <div class="card-head"><span>Squat: heaviest set per session</span></div>
-        <div class="card-meta">Dashed line is the 315 goal. Tap a point for details.</div>
-        <div class="chart" id="squatChart"></div>
+        <div class="card-head"><span>Heaviest set per session</span></div>
+        <select class="lift-pick" id="chartLift" aria-label="Lift to chart"></select>
+        <div class="chart" id="liftChart"></div>
       </section>
 
       <!-- Body weight: log today + chart -->
@@ -596,24 +605,24 @@
     </section>
 
     <!-- =========================================================
-         HISTORY: every set, newest first
+         HISTORY: backup on top, then workouts by month
          ========================================================= -->
     <section id="view-history" class="view">
-      <h2>History</h2>
-      <p class="card-meta" style="margin:4px 4px 0">Tap a date to open that day.</p>
-      <div id="history"></div>
+      <h2 style="margin-top:calc(20px + env(safe-area-inset-top))">History</h2>
 
       <!-- ===== Backup: move data between devices ===== -->
-      <section class="card" id="backupCard">
-        <div class="card-head"><span>Backup</span></div>
-        <div class="card-meta">Your data lives only in this browser. Export a backup to keep it safe or move it to another device; restore adds it back without duplicating anything.</div>
-        <div class="card-meta" id="lastBackup" style="margin-top:8px"></div>
-        <div class="card-meta" style="margin-top:4px">App version 5</div>
-        <button class="primary" id="exportBtn">Export backup</button>
-        <button class="primary secondary" id="importBtn">Restore from backup</button>
+      <section class="card backup-card" id="backupCard">
+        <div class="card-head"><span>Backup</span><span class="card-meta" id="lastBackup"></span></div>
+        <div class="backup-btns">
+          <button class="primary" id="exportBtn">Export</button>
+          <button class="primary secondary" id="importBtn">Restore</button>
+        </div>
         <!-- No "accept" filter: iPhone greys out .json files with one. The file is checked after you pick it. -->
         <input type="file" id="importFile" hidden>
       </section>
+
+      <div id="history"></div>
+      <div class="app-version">Data is stored only on this device · App version 6</div>
     </section>
   </main>
 
@@ -635,7 +644,7 @@
 
   <script>
     // ============================================================
-    // 1. THE PLAN (copied from the "Squat 315 leg plan" doc)
+    // 1. THE PLAN
     //
     //    Each date has a title and a list of exercises:
     //      weight  planned lb, or null = use what you lifted last time
@@ -750,29 +759,12 @@
         ex('Squat', 225, '3 x 3', 'As needed', { note: 'Fast and crisp. No accessories.' }),
       ]},
       '2026-12-29': { title: 'Chest and back', exercises: chestBack({}, 1) },
-      '2026-12-31': { title: 'Test day: squat 315', exercises: [
-        ex('Squat', null, '7 warm-ups, then 1 x 1', '3-5 min', {
-          note: 'If 295 feels heavy, take 305 instead of 315. Miss 315? Rest 5 min, try once more, then stop.',
-          rows: [
-            { weight: 45,  reps: 10, warm: true },
-            { weight: 135, reps: 5,  warm: true },
-            { weight: 185, reps: 3,  warm: true },
-            { weight: 225, reps: 2,  warm: true },
-            { weight: 255, reps: 1,  warm: true },
-            { weight: 275, reps: 1,  warm: true },
-            { weight: 295, reps: 1,  warm: true },
-            { weight: 315, reps: 1 },
-          ],
-        }),
-      ]},
     };
 
     // Notes that apply to a whole week: [first day, last day, note]
     const WEEK_NOTES = [
       ['2026-11-30', '2026-12-06', 'Squat at 280: if you get 5, 5, 4 like last time, that\'s fine. Move on next week.'],
-      ['2026-12-14', '2026-12-20', 'Volume starts dropping so you\'re fresh for the test.'],
       ['2026-12-21', '2026-12-27', 'Upper days drop one set from every exercise; stop each set with 2-3 reps left. Wed Dec 23 is optional, and rest matters more this week. Shoulders and arms falls on Christmas Eve (Thu Dec 24), so check your gym\'s hours.'],
-      ['2026-12-28', '2026-12-31', 'No light leg day this week. Check your gym\'s New Year\'s Eve hours. If it closes early, test Wed Dec 30 and skip Tuesday.'],
     ];
 
     // ============================================================
@@ -782,7 +774,11 @@
     //              { id, date, lift, weight, reps, slot, warm }
     //              "slot" says which row it belongs to, e.g. "p0#2"
     //              = plan exercise 0, set row 2.
-    //    sessions: per-date extras: { notes, extraLifts: [], extraRows: {} }
+    //    sessions: per-date changes:
+    //              { notes, extraLifts: [], extraRows: {},
+    //                hiddenLifts: [], hiddenRows: {} }
+    //              hiddenLifts = plan exercises you deleted that day (["p2"]),
+    //              hiddenRows  = sets you deleted ({ "p0": [2] })
     //    lifts:    names for the "Add exercise" dropdown
     // ============================================================
     const SETS_KEY     = 'liftTracker.sets';
@@ -817,6 +813,20 @@
       if (!sessions[date]) sessions[date] = { notes: '', extraLifts: [], extraRows: {} };
       return sessions[date];
     }
+
+    // ----- The plan for one date, minus exercises you deleted that day -----
+    // Returns [{ e, key }]. A deleted exercise comes back if it has logged
+    // sets (e.g. after restoring a backup), so logged data is never hidden.
+    function planExercises(date) {
+      const hidden = sessions[date]?.hiddenLifts || [];
+      return (PLAN[date]?.exercises || [])
+        .map((e, i) => ({ e, key: 'p' + i }))
+        .filter(({ key }) => !hidden.includes(key) ||
+          sets.some(s => s.date === date && s.slot?.startsWith(key + '#')));
+    }
+    // The planned day, or null if there's no plan or you deleted all of it
+    function dayPlan(date) { return planExercises(date).length ? PLAN[date] : null; }
+    function plannedDates() { return Object.keys(PLAN).filter(dayPlan).sort(); }
 
     // Every lift in the plan goes in the dropdown (keeps any you added).
     const PLAN_LIFTS = [...new Set(Object.values(PLAN).flatMap(d => d.exercises.map(e => e.lift)))];
@@ -886,9 +896,9 @@
           best = { date: s.date, weight: s.weight, fromLog: true };
         }
       }
-      for (const [date, day] of Object.entries(PLAN)) {
+      for (const date of Object.keys(PLAN)) {
         if (date > onOrBefore) continue;
-        for (const e of day.exercises) {
+        for (const { e } of planExercises(date)) {
           if (e.lift === lift && e.weight != null && (!best || date > best.date)) {
             best = { date, weight: e.weight, fromLog: false };
           }
@@ -902,7 +912,7 @@
     //    If you hit the TOP of the rep range on every planned set,
     //    the next time that lift comes up its weight goes up.
     //    (Only for days where the plan leaves the weight blank.
-    //    Squat weights are set by the plan, so those never change.)
+    //    Where the plan sets a weight, it never changes.)
     // ============================================================
     const INCREMENT_LB = 5;      // the plan's rule: 5 lb, or the next dumbbell up
     const INCREMENTS = {
@@ -925,13 +935,13 @@
     //   - +5 lb if you ticked "Move up" in the doc and didn't log that day
     // Returns { weight, reason } where reason explains an increase.
     function suggestWeight(lift, date) {
-      const planDays = Object.keys(PLAN).filter(d => PLAN[d].exercises.some(e => e.lift === lift));
+      const planDays = Object.keys(PLAN).filter(d => planExercises(d).some(({ e }) => e.lift === lift));
       const logDays  = sets.filter(s => s.lift === lift).map(s => s.date);
       const days = [...new Set([...planDays, ...logDays])].filter(d => d < date).sort();
 
       let next = null, reason = '';
       for (const d of days) {
-        const planEx = PLAN[d]?.exercises.find(e => e.lift === lift && !e.rows);
+        const planEx = planExercises(d).find(({ e }) => e.lift === lift && !e.rows)?.e;
         const done = sets.filter(s => s.date === d && s.lift === lift && !s.warm);
 
         // The weight used that day
@@ -981,96 +991,20 @@
     function rowIndex(slot) { return Number(String(slot).split('#')[1]) || 0; }
 
     // ============================================================
-    // SQUAT BAD-WEEK RULE (from the plan)
-    //   If a heavy squat day goes badly (missed reps on more than one
-    //   set, or you tick "slow / grinding"), the next heavy day repeats
-    //   that weight instead of moving up. Only once in a row.
-    //   The test date stays put; after any repeat, test day opens at 305.
-    // ============================================================
-    const HEAVY_SQUAT_DAYS = Object.keys(PLAN).sort().filter(d => PLAN[d].title === 'Heavy legs');
-    const SQUAT_TEST_DAY = '2026-12-31';
-
-    // The plan's squat rows for a heavy day: [{ weight, reps }]
-    function plannedSquatRows(date) {
-      const e = PLAN[date].exercises.find(x => x.lift === 'Squat');
-      if (e.rows) return e.rows.map(r => ({ ...r }));
-      const { count } = parseSets(e.sets);
-      const reps = Number(e.sets.match(/x\s*(\d+)/)[1]);
-      return Array.from({ length: count }, () => ({ weight: e.weight, reps }));
-    }
-
-    // Walks the heavy days in order. Returns
-    //   { days: { date: { rows, sets, repeatOf, reason } }, anyRepeat }
-    function squatSchedule() {
-      const days = {};
-      let prev = null, anyRepeat = false;
-
-      for (const date of HEAVY_SQUAT_DAYS) {
-        const planEx = PLAN[date].exercises.find(x => x.lift === 'Squat');
-        let day = { date, rows: plannedSquatRows(date), sets: planEx.sets, repeatOf: null, reason: '' };
-
-        if (prev && !prev.repeatOf) {
-          // How did the previous heavy day go?
-          const logged = sets.filter(s => s.date === prev.date && s.lift === 'Squat' && !s.warm && s.slot.startsWith('p0#'));
-          if (logged.length) {
-            const missed = prev.rows.filter((r, i) => {
-              const s = logged.find(x => rowIndex(x.slot) === i);
-              return !s || s.reps < r.reps;
-            }).length;
-            const grind = !!sessions[prev.date]?.grind;
-            if (missed > 1 || grind) {
-              day = {
-                date,
-                rows: prev.rows.map(r => ({ ...r })),
-                sets: prev.sets,
-                repeatOf: prev.date,
-                reason: missed > 1
-                  ? `Missed reps on ${missed} sets on ${shortDate(prev.date)}, so repeat that weight`
-                  : `Sets were slow on ${shortDate(prev.date)}, so repeat that weight`,
-              };
-              anyRepeat = true;
-            }
-          }
-        }
-        days[date] = day;
-        prev = day;
-      }
-      return { days, anyRepeat };
-    }
-
-    // ============================================================
     // 4. BUILD TODAY'S EXERCISES
     //    Turns the plan (plus anything you added) into cards with rows.
     // ============================================================
     function buildExercises(date) {
-      const day = PLAN[date];
-      const ses = sessions[date] || { extraLifts: [], extraRows: {} };
+      const ses = sessions[date] || {};
       const list = [];
 
       // Plan exercises
-      (day ? day.exercises : []).forEach((e, i) => {
+      planExercises(date).forEach(({ e, key }) => {
         let rows;
         let increase = null;   // { amount, reason } when auto-progression kicked in
-        let repeat = null;     // { reason } when the bad-week rule kicked in
-        let setsText = e.sets;
-        const isHeavySquat = e.lift === 'Squat' && HEAVY_SQUAT_DAYS.includes(date);
 
-        if (isHeavySquat) {
-          // Heavy squat days follow the plan, unless the bad-week rule says repeat
-          const sched = squatSchedule().days[date];
-          rows = sched.rows;
-          setsText = sched.sets;
-          if (sched.repeatOf) repeat = { reason: sched.reason };
-        } else if (e.rows) {
+        if (e.rows) {
           rows = e.rows.map(r => ({ ...r }));
-          // Test day: after a repeated week, open at 305 before trying 315
-          if (date === SQUAT_TEST_DAY && e.lift === 'Squat' && squatSchedule().anyRepeat) {
-            const at315 = rows.findIndex(r => r.weight === 315 && !r.warm);
-            if (at315 >= 0) {
-              rows.splice(at315, 0, { weight: 305, reps: 1 });
-              repeat = { reason: 'A week was repeated, so open at 305 before trying 315' };
-            }
-          }
         } else {
           // "3 x 6-8" → 3 rows of 6 reps. Timed sets ("45 sec") get no rep number.
           const count = parseInt(e.sets, 10) || 1;
@@ -1087,14 +1021,12 @@
           rows = Array.from({ length: count }, () => ({ weight, reps }));
         }
         list.push({
-          key: 'p' + i,
+          key,
           lift: e.lift,
-          sub: `${setsText} · rest ${e.rest.toLowerCase()}`,
+          sub: `${e.sets} · rest ${e.rest.toLowerCase()}`,
           rest: restSeconds(e.rest),
-          note: repeat && isHeavySquat ? null : e.note,   // a repeated week's note no longer fits
+          note: e.note,
           increase,
-          repeat,
-          grindToggle: isHeavySquat,
           moveUpNext: !!e.moveUp,
           rows,
         });
@@ -1111,15 +1043,73 @@
         });
       }
 
-      // Add extra rows from "Add Set", and rows for any logged set beyond the plan
+      // Logged sets whose exercise isn't in the plan (any more) still get a card
+      for (const s of sets) {
+        if (s.date !== date) continue;
+        const key = s.slot.slice(0, s.slot.lastIndexOf('#'));
+        if (!list.some(x => x.key === key)) list.push({ key, lift: s.lift, sub: 'Logged', rest: 120, rows: [] });
+      }
+
+      // Add extra rows from "Add Set", and rows for any logged set beyond the plan.
+      // Each row keeps its original number ("index"), so deleting set 2 doesn't
+      // move set 3's logged numbers.
       for (const ex of list) {
-        const extra = (ses.extraRows || {})[ex.key] || 0;
-        const logged = sets.filter(s => s.date === date && s.slot?.startsWith(ex.key + '#'));
-        const maxLogged = logged.reduce((m, s) => Math.max(m, rowIndex(s.slot) + 1), 0);
-        const want = Math.max(ex.rows.length + extra, maxLogged);
+        const extra = ses.extraRows?.[ex.key] || 0;
+        const hidden = ses.hiddenRows?.[ex.key] || [];
+        const loggedRows = sets.filter(s => s.date === date && s.slot.startsWith(ex.key + '#')).map(s => rowIndex(s.slot));
+        ex.planRows = ex.rows.length;
+        const want = Math.max(ex.planRows + extra, ...loggedRows.map(i => i + 1));
         while (ex.rows.length < want) ex.rows.push({ weight: null, reps: null });
+        ex.totalRows = want;
+        ex.rows = ex.rows
+          .map((row, index) => ({ ...row, index }))
+          .filter(row => !hidden.includes(row.index) || loggedRows.includes(row.index));
       }
       return list;
+    }
+
+    // ============================================================
+    // ADD AND DELETE SETS / EXERCISES (for one date only)
+    // ============================================================
+    let editing = null;   // "date|key" of the card in Edit mode
+
+    function addSet(ex, date) {
+      const ses = session(date);
+      const index = ex.totalRows;                      // the new row goes on the end
+      ses.extraRows[ex.key] = index + 1 - ex.planRows;
+      if (ses.hiddenRows?.[ex.key]) ses.hiddenRows[ex.key] = ses.hiddenRows[ex.key].filter(i => i !== index);
+      saveSessions();
+      render();
+    }
+
+    function deleteSet(ex, row, label, date) {
+      const slot = `${ex.key}#${row.index}`;
+      const logged = sets.find(s => s.date === date && s.slot === slot);
+      if (logged && !confirm(`Delete logged set ${label} of ${ex.lift} (${logged.reps} × ${logged.weight} lb)?`)) return;
+      sets = sets.filter(s => !(s.date === date && s.slot === slot));
+      delete drafts[`${date}|${slot}`];
+      const hidden = (session(date).hiddenRows ||= {});
+      (hidden[ex.key] ||= []).push(row.index);
+      saveSets();
+      saveSessions();
+      render();
+    }
+
+    function deleteExercise(ex, date) {
+      const mine = s => s.date === date && s.slot.startsWith(ex.key + '#');
+      const n = sets.filter(mine).length;
+      if (!confirm(`Delete ${ex.lift} from ${prettyDate(date)}?` + (n ? ` This also deletes ${n} logged set${n === 1 ? '' : 's'}.` : ''))) return;
+      sets = sets.filter(s => !mine(s));
+      for (const k of Object.keys(drafts)) if (k.startsWith(`${date}|${ex.key}#`)) delete drafts[k];
+      const ses = session(date);
+      delete ses.extraRows[ex.key];
+      if (ses.hiddenRows) delete ses.hiddenRows[ex.key];
+      if (ex.key.startsWith('x:')) ses.extraLifts = ses.extraLifts.filter(l => 'x:' + l !== ex.key);
+      else if (!ses.hiddenLifts?.includes(ex.key)) (ses.hiddenLifts ||= []).push(ex.key);
+      editing = null;
+      saveSets();
+      saveSessions();
+      render();
     }
 
     // ============================================================
@@ -1131,7 +1121,7 @@
 
     function render() {
       const date = $('date').value;
-      const day = PLAN[date];
+      const day = dayPlan(date);
       const ses = sessions[date];
 
       // ----- Workout card -----
@@ -1155,7 +1145,7 @@
       }
       if (!day) {
         // No plan today: offer a jump to the next planned session
-        const next = Object.keys(PLAN).sort().find(d => d > date);
+        const next = plannedDates().find(d => d > date);
         if (next) {
           const btn = document.createElement('button');
           btn.className = 'link-btn';
@@ -1198,7 +1188,7 @@
     // What kind of day is it? 'done' (logged), 'planned', or 'none'
     function dayStatus(date) {
       if (sets.some(s => s.date === date)) return 'done';
-      if (PLAN[date]) return 'planned';
+      if (dayPlan(date)) return 'planned';
       return 'none';
     }
 
@@ -1207,7 +1197,7 @@
       const [y, m, d] = date.split('-').map(Number);
       const btn = document.createElement('button');
       btn.className = 'day-btn' + (date === selected ? ' selected' : '') + (date === todayString() ? ' today' : '');
-      btn.setAttribute('aria-label', prettyDate(date, true) + (PLAN[date] ? `, ${PLAN[date].title}` : dayStatus(date) === 'done' ? ', workout' : ', rest day'));
+      btn.setAttribute('aria-label', prettyDate(date, true) + (dayPlan(date) ? `, ${PLAN[date].title}` : dayStatus(date) === 'done' ? ', workout' : ', rest day'));
 
       const dow = document.createElement('span');
       dow.className = 'dow';
@@ -1222,7 +1212,7 @@
       if (showTitle) {
         const what = document.createElement('span');
         what.className = 'what';
-        what.textContent = PLAN[date] ? PLAN[date].title.split(' ')[0] : dayStatus(date) === 'done' ? 'Workout' : 'Rest';
+        what.textContent = dayPlan(date) ? PLAN[date].title.split(' ')[0] : dayStatus(date) === 'done' ? 'Workout' : 'Rest';
         btn.appendChild(what);
       }
       btn.addEventListener('click', () => openDate(date));
@@ -1270,13 +1260,19 @@
       top.className = 'ex-top';
       const tags = document.createElement('div');
       if (ex.increase)   tags.innerHTML += `<span class="tag up">↑ +${ex.increase.amount} lb</span>`;
-      if (ex.repeat)     tags.innerHTML += '<span class="tag warn">Repeat week</span>';
       if (ex.moveUpNext) tags.innerHTML += '<span class="tag">↑ Heavier next week</span>';
       if (ex.rows.some(r => r.warm)) tags.innerHTML += '<span class="tag warm">Warm-ups</span>';
       const count = document.createElement('span');
       count.className = 'ex-count';
       count.textContent = `Exercise ${index + 1} of ${total}`;
-      top.append(tags, count);
+      const editKey = `${date}|${ex.key}`;
+      const isEditing = editing === editKey;
+      const editBtn = document.createElement('button');
+      editBtn.className = 'edit-btn';
+      editBtn.textContent = isEditing ? 'Done' : 'Edit';
+      editBtn.setAttribute('aria-label', isEditing ? `Done editing ${ex.lift}` : `Edit ${ex.lift}: delete sets or the exercise`);
+      editBtn.addEventListener('click', () => { editing = isEditing ? null : editKey; render(); });
+      top.append(tags, count, editBtn);
 
       const name = document.createElement('div');
       name.className = 'ex-name';
@@ -1297,15 +1293,6 @@
         card.appendChild(why);
       }
 
-      // Why this week repeats (bad-week rule)
-      if (ex.repeat) {
-        const why = document.createElement('div');
-        why.className = 'ex-sub';
-        why.style.color = 'var(--orange)';
-        why.textContent = ex.repeat.reason;
-        card.appendChild(why);
-      }
-
       if (ex.note) {
         const note = document.createElement('div');
         note.className = 'bubble';
@@ -1316,7 +1303,7 @@
       // Column headers
       const head = document.createElement('div');
       head.className = 'set-grid set-head';
-      head.innerHTML = '<span>SET</span><span>PREV</span><span>REPS</span><span>LB</span><span>✓</span>';
+      head.innerHTML = '<span>SET</span><span>PREV</span><span>REPS</span><span>LB</span><span>' + (isEditing ? '' : '✓') + '</span>';
       card.appendChild(head);
 
       // Set rows
@@ -1324,7 +1311,7 @@
       let workingNumber = 0;
       ex.rows.forEach((row, r) => {
         if (!row.warm) workingNumber++;
-        card.appendChild(setRow(ex, row, r, row.warm ? 'W' : workingNumber, prev[r], date));
+        card.appendChild(setRow(ex, row, row.warm ? 'W' : workingNumber, prev[r], date, isEditing));
       });
 
       // Footer: Add Set + rest timer pill
@@ -1334,12 +1321,7 @@
       const addBtn = document.createElement('button');
       addBtn.className = 'add-set';
       addBtn.innerHTML = '<span class="plus">+</span> Add Set';
-      addBtn.addEventListener('click', () => {
-        const ses = session(date);
-        ses.extraRows[ex.key] = (ses.extraRows[ex.key] || 0) + 1;
-        saveSessions();
-        render();
-      });
+      addBtn.addEventListener('click', () => addSet(ex, date));
 
       const restBtn = document.createElement('button');
       restBtn.className = 'rest-pill';
@@ -1347,30 +1329,20 @@
       restBtn.setAttribute('aria-label', 'Start rest timer');
       restBtn.addEventListener('click', () => startRest(ex.rest));
 
-      foot.append(addBtn, restBtn);
+      const delBtn = document.createElement('button');
+      delBtn.className = 'delete-ex';
+      delBtn.textContent = 'Delete exercise';
+      delBtn.addEventListener('click', () => deleteExercise(ex, date));
+
+      foot.append(addBtn, isEditing ? delBtn : restBtn);
       card.appendChild(foot);
 
-      // Heavy squat days: tick this if the sets were slow, even with every rep done
-      if (ex.grindToggle) {
-        const label = document.createElement('label');
-        label.className = 'grind';
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = !!sessions[date]?.grind;
-        box.addEventListener('change', () => {
-          session(date).grind = box.checked;
-          saveSessions();
-          render();
-        });
-        label.append(box, ' Sets were slow / grinding (repeat this weight next week)');
-        card.appendChild(label);
-      }
       return card;
     }
 
     // One set row: [1] [prev] [reps] [lb] [✓]
-    function setRow(ex, row, r, label, prevSet, date) {
-      const slot = `${ex.key}#${r}`;
+    function setRow(ex, row, label, prevSet, date, isEditing) {
+      const slot = `${ex.key}#${row.index}`;
       const draftKey = `${date}|${slot}`;
       const logged = sets.find(s => s.date === date && s.slot === slot);
 
@@ -1473,15 +1445,36 @@
         startRest(row.warm ? 60 : ex.rest);   // shorter rest after a warm-up
       });
 
-      div.append(num, prev, repsIn, weightIn, check);
+      // In Edit mode the check becomes a delete button
+      const remove = document.createElement('button');
+      remove.className = 'remove-set';
+      remove.textContent = '✕';
+      remove.setAttribute('aria-label', `Delete set ${label}`);
+      remove.addEventListener('click', () => deleteSet(ex, row, label, date));
+
+      div.append(num, prev, repsIn, weightIn, isEditing ? remove : check);
       return div;
     }
 
     // ============================================================
     // HOME DASHBOARD
     // ============================================================
-    const GOAL = 315;
-    const TEST_DAY = '2026-12-31';
+    const CHART_LIFT_KEY = 'liftTracker.chartLift';
+
+    // Fill the lift picker with every lift you've logged weight on.
+    // Returns the chosen one: your last pick, else Squat, else the first.
+    function pickChartLift() {
+      const logged = new Set(sets.filter(s => !s.warm && s.weight > 0).map(s => s.lift));
+      const names = [...logged].sort();
+      const sel = $('chartLift');
+      sel.innerHTML = '';
+      for (const name of names) sel.add(new Option(name, name));
+      sel.style.display = names.length ? '' : 'none';
+      const saved = localStorage.getItem(CHART_LIFT_KEY);
+      const lift = logged.has(saved) ? saved : logged.has('Squat') ? 'Squat' : names[0] || null;
+      if (lift) sel.value = lift;
+      return lift;
+    }
 
     // Estimated one-rep max (Epley formula): weight × (1 + reps / 30)
     function epley(weight, reps) { return reps <= 1 ? weight : weight * (1 + reps / 30); }
@@ -1500,37 +1493,38 @@
 
     function renderDashboard(keepHomeBw = false) {
       const today = todayString();
-      $('homeSub').textContent = `Test day ${prettyDate(TEST_DAY)} · today is ${prettyDate(today)}`;
+      $('homeSub').textContent = prettyDate(today);
 
-      // ----- Squat sessions: heaviest working set per day -----
-      const squatDays = {};
+      // ----- The chosen lift: heaviest working set per day -----
+      const lift = pickChartLift();
+      const liftDays = {};
       for (const s of sets) {
-        if (s.lift !== 'Squat' || s.warm) continue;
-        const day = (squatDays[s.date] ||= { date: s.date, weight: 0, reps: 0, est: 0 });
+        if (s.lift !== lift || s.warm) continue;
+        const day = (liftDays[s.date] ||= { date: s.date, weight: 0, reps: 0, est: 0 });
         if (s.weight > day.weight || (s.weight === day.weight && s.reps > day.reps)) {
           day.weight = s.weight;
           day.reps = s.reps;
         }
         day.est = Math.max(day.est, epley(s.weight, s.reps));
       }
-      const squats = Object.values(squatDays).sort((a, b) => a.date.localeCompare(b.date));
+      const liftBests = Object.values(liftDays).sort((a, b) => a.date.localeCompare(b.date));
 
       // ----- Headline numbers -----
-      const daysLeft = daysBetween(today, TEST_DAY);
-      $('stDays').textContent = daysLeft >= 0 ? daysLeft : '—';
-      $('stDaysSub').textContent = daysLeft > 0 ? prettyDate(TEST_DAY) : daysLeft === 0 ? 'Test day is today' : 'Test day has passed';
+      const workoutDates = [...new Set(sets.map(s => s.date))];
+      $('stCount').textContent = workoutDates.filter(d => d.slice(0, 7) === today.slice(0, 7)).length;
+      $('stCountSub').textContent = `${workoutDates.length} all time`;
 
-      const heaviest = squats.reduce((best, d) =>
+      const heaviest = liftBests.reduce((best, d) =>
         !best || d.weight > best.weight || (d.weight === best.weight && d.reps > best.reps) ? d : best, null);
       $('stBest').innerHTML = heaviest ? `${heaviest.weight} <small>lb</small>` : '—';
-      $('stBestSub').textContent = heaviest ? `× ${heaviest.reps} on ${shortDate(heaviest.date)}` : 'No squats logged';
+      $('stBestSub').textContent = heaviest ? `${lift} × ${heaviest.reps}, ${shortDate(heaviest.date)}` : 'No sets logged';
 
-      const bestEst = squats.reduce((best, d) => (!best || d.est > best.est ? d : best), null);
+      const bestEst = liftBests.reduce((best, d) => (!best || d.est > best.est ? d : best), null);
       if (bestEst) {
-        const set = sets.filter(s => s.date === bestEst.date && s.lift === 'Squat' && !s.warm)
+        const set = sets.filter(s => s.date === bestEst.date && s.lift === lift && !s.warm)
           .reduce((a, b) => (epley(b.weight, b.reps) > epley(a.weight, a.reps) ? b : a));
         $('stMax').innerHTML = `${Math.round(bestEst.est)} <small>lb</small>`;
-        $('stMaxSub').textContent = `From ${set.weight} × ${set.reps} (Epley)`;
+        $('stMaxSub').textContent = `${lift}, from ${set.weight} × ${set.reps}`;
       } else {
         $('stMax').textContent = '—';
         $('stMaxSub').textContent = '';
@@ -1551,7 +1545,7 @@
       if (!keepHomeBw) $('homeBw').value = bodyweight[today] ?? '';
 
       // ----- Next workout -----
-      const next = Object.keys(PLAN).sort().find(d => d >= today);
+      const next = plannedDates().find(d => d >= today);
       const nextCard = $('nextCard');
       nextCard.innerHTML = '';
       if (next) {
@@ -1568,8 +1562,8 @@
           ` · ${doneSets ? `${doneSets} of ${totalSets} sets done` : `${totalSets} sets`} ›`;
         nextCard.onclick = () => openDate(next);
       } else {
-        nextCard.innerHTML = '<div class="eyebrow">Plan complete</div><div class="big">No more planned workouts</div>';
-        nextCard.onclick = null;
+        nextCard.innerHTML = '<div class="eyebrow">Today</div><div class="big">Start a workout</div><div class="small">Nothing planned. Add exercises as you go ›</div>';
+        nextCard.onclick = () => openDate(today);
       }
 
       // ----- This week -----
@@ -1578,17 +1572,17 @@
       const mini = $('weekMini');
       mini.innerHTML = '';
       for (const d of weekDates) mini.appendChild(dayButton(d, null, true));
-      const plannedDays = weekDates.filter(d => PLAN[d]).length;
-      const doneDays = weekDates.filter(d => PLAN[d] && dayStatus(d) === 'done').length;
+      const plannedDays = weekDates.filter(d => dayPlan(d)).length;
+      const doneDays = weekDates.filter(d => dayPlan(d) && dayStatus(d) === 'done').length;
       const weekSets = sets.filter(s => weekDates.includes(s.date) && !s.warm).length;
-      $('weekMeta').textContent = `${doneDays} of ${plannedDays} workouts · ${weekSets} sets`;
+      $('weekMeta').textContent = (plannedDays ? `${doneDays} of ${plannedDays} workouts · ` : '') + `${weekSets} sets`;
 
       // ----- Charts -----
-      lineChart($('squatChart'), squats.map(d => ({
+      lineChart($('liftChart'), liftBests.map(d => ({
         date: d.date,
         y: d.weight,
         tip: `<b>${shortDate(d.date)}</b><br>${d.weight} lb × ${d.reps}<br>Est. max ${Math.round(d.est)} lb`,
-      })), { goal: GOAL, goalLabel: `Goal ${GOAL}` });
+      })), { emptyText: 'Log a set to see your progress.' });
 
       lineChart($('bwChart'), bwDates.map(d => ({
         date: d,
@@ -1636,7 +1630,7 @@
     // ============================================================
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const CHART = { w: 340, h: 180, left: 34, right: 12, top: 22, bottom: 24 };
-    const COLOR = { line: '#0a84ff', grid: '#2c2c2e', axis: '#8e8e93', surface: '#1c1c1e', goal: '#aeaeb2' };
+    const COLOR = { line: '#0a84ff', grid: '#2c2c2e', axis: '#8e8e93', surface: '#1c1c1e' };
 
     // Make an SVG element with attributes
     function svgEl(tag, attrs = {}, text) {
@@ -1692,7 +1686,7 @@
       const times = points.map(p => daysBetween(points[0].date, p.date));
       const span = times[times.length - 1] || 1;
       const x = t => points.length === 1 ? (left + w - right) / 2 : left + (t / span) * (w - left - right);
-      const ys = points.map(p => p.y).concat(opts.goal != null ? [opts.goal] : []);
+      const ys = points.map(p => p.y);
       let lo = Math.min(...ys), hi = Math.max(...ys);
       const pad = Math.max((hi - lo) * 0.12, 2);
       lo -= pad; hi += pad;
@@ -1712,12 +1706,6 @@
         const anchor = points.length === 1 ? 'middle' : k === 0 ? 'start' : k === xIdx.length - 1 ? 'end' : 'middle';
         svg.appendChild(svgEl('text', { x: x(times[i]), y: h - 6, 'text-anchor': anchor, 'font-size': 10, fill: COLOR.axis }, shortDate(points[i].date)));
       });
-
-      // Goal line (dashed) with its label
-      if (opts.goal != null) {
-        svg.appendChild(svgEl('line', { x1: left, x2: w - right, y1: y(opts.goal), y2: y(opts.goal), stroke: COLOR.goal, 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
-        svg.appendChild(svgEl('text', { x: w - right, y: y(opts.goal) - 6, 'text-anchor': 'end', 'font-size': 10.5, 'font-weight': 600, fill: COLOR.goal }, opts.goalLabel || opts.goal));
-      }
 
       // The line and its markers
       if (points.length > 1) {
@@ -1805,8 +1793,35 @@
     }
 
     // ============================================================
-    // 6. HISTORY (grouped by date, newest first, delete on each row)
+    // 6. HISTORY
+    //    Months > workouts > one line per exercise. Everything starts
+    //    closed except the newest month. Edit or delete sets by opening
+    //    the workout.
     // ============================================================
+    const openHistory = {};   // what you've opened or closed: { "2026-12": true, "2026-12-07": true }
+
+    function histNode(id, className, openByDefault) {
+      const d = document.createElement('details');
+      d.className = className;
+      d.open = openHistory[id] ?? openByDefault;
+      d.addEventListener('toggle', () => { openHistory[id] = d.open; });
+      const summary = document.createElement('summary');
+      d.appendChild(summary);
+      return { d, summary };
+    }
+
+    // [5×280, 5×280, 4×280, 3×300] → "280 lb × 5, 5, 4 · 300 lb × 3"
+    function setsText(list) {
+      const groups = [];
+      for (const s of list) {
+        const last = groups[groups.length - 1];
+        if (last && last.weight === s.weight && last.warm === !!s.warm) last.reps.push(s.reps);
+        else groups.push({ weight: s.weight, warm: !!s.warm, reps: [s.reps] });
+      }
+      return groups.map(g => (g.warm ? 'Warm-up ' : '') +
+        (g.weight ? `${g.weight} lb × ${g.reps.join(', ')}` : `${g.reps.join(', ')} reps`)).join(' · ');
+    }
+
     function renderHistory() {
       const box = $('history');
       box.innerHTML = '';
@@ -1818,54 +1833,72 @@
 
       const byDate = {};
       for (const s of sets) (byDate[s.date] ||= []).push(s);
+      const byMonth = {};
+      for (const date of Object.keys(byDate).sort().reverse()) (byMonth[date.slice(0, 7)] ||= []).push(date);
 
-      for (const date of Object.keys(byDate).sort().reverse()) {
-        const card = document.createElement('section');
-        card.className = 'card hist-day';
+      Object.entries(byMonth).forEach(([month, dates], i) => {
+        const [y, m] = month.split('-').map(Number);
+        const { d: monthEl, summary } = histNode(month, 'hist-month', i === 0);
+        summary.append(new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }));
+        const count = document.createElement('small');
+        count.textContent = `${dates.length} workout${dates.length === 1 ? '' : 's'}`;
+        summary.appendChild(count);
 
-        // Tap the date to open that day on the Workout tab
-        const title = document.createElement('button');
-        title.className = 'hist-date link';
-        title.textContent = prettyDate(date, true) + (PLAN[date] ? ` · ${PLAN[date].title}` : '');
-        title.addEventListener('click', () => openDate(date));
-        card.appendChild(title);
+        const list = document.createElement('div');
+        list.className = 'hist-list';
+        for (const date of dates) list.appendChild(historyDay(date, byDate[date]));
+        monthEl.appendChild(list);
+        box.appendChild(monthEl);
+      });
+    }
 
-        // Newest set first within the day
-        for (const s of byDate[date].sort((a, b) => b.id - a.id)) {
-          const row = document.createElement('div');
-          row.className = 'hist-row';
+    // One workout: a single row that opens to show its exercises
+    function historyDay(date, daySets) {
+      const [y, m, dayNum] = date.split('-').map(Number);
+      const byLift = {};
+      for (const s of daySets) (byLift[s.lift] ||= []).push(s);
+      const nLifts = Object.keys(byLift).length;
 
-          const what = document.createElement('div');
-          what.className = 'what';
-          what.textContent = s.lift;                    // textContent = safe for typed names
-          const detail = document.createElement('small');
-          detail.textContent = `${s.reps} × ${s.weight} lb${s.warm ? ' · warm-up' : ''}`;
-          what.appendChild(detail);
+      const { d: dayEl, summary } = histNode(date, 'hist-day', false);
+      const when = document.createElement('div');
+      when.className = 'hist-when';
+      const dow = document.createElement('small');
+      dow.textContent = new Date(y, m - 1, dayNum).toLocaleDateString(undefined, { weekday: 'short' });
+      when.append(dow, dayNum);
+      const what = document.createElement('div');
+      what.className = 'hist-what';
+      what.textContent = PLAN[date]?.title || 'Workout';
+      const info = document.createElement('small');
+      info.textContent = `${nLifts} exercise${nLifts === 1 ? '' : 's'} · ${daySets.length} set${daySets.length === 1 ? '' : 's'}`;
+      what.appendChild(info);
+      summary.append(when, what);
 
-          // Flag anything the log didn't record exactly
-          if (s.note) {
-            const note = document.createElement('small');
-            note.className = 'hist-note';
-            note.textContent = '⚠︎ ' + s.note;
-            what.appendChild(note);
-          }
-
-          const del = document.createElement('button');
-          del.className = 'delete';
-          del.textContent = '✕';
-          del.setAttribute('aria-label', `Delete ${s.lift} set`);
-          del.addEventListener('click', () => {
-            if (!confirm('Delete this set?')) return;
-            sets = sets.filter(x => x.id !== s.id);
-            saveSets();
-            render();
-          });
-
-          row.append(what, del);
-          card.appendChild(row);
+      const body = document.createElement('div');
+      body.className = 'hist-body';
+      for (const [lift, list] of Object.entries(byLift)) {
+        list.sort((a, b) => rowIndex(a.slot) - rowIndex(b.slot) || a.id - b.id);
+        const line = document.createElement('div');
+        line.className = 'hist-lift';
+        line.textContent = lift;                      // textContent = safe for typed names
+        const detail = document.createElement('small');
+        detail.textContent = setsText(list);
+        line.appendChild(detail);
+        // Flag anything the log didn't record exactly
+        for (const s of list.filter(s => s.note)) {
+          const note = document.createElement('small');
+          note.className = 'hist-note';
+          note.textContent = '⚠︎ ' + s.note;
+          line.appendChild(note);
         }
-        box.appendChild(card);
+        body.appendChild(line);
       }
+      const open = document.createElement('button');
+      open.className = 'link-btn';
+      open.textContent = 'Open or edit workout ›';
+      open.addEventListener('click', () => openDate(date));
+      body.appendChild(open);
+      dayEl.appendChild(body);
+      return dayEl;
     }
 
     // ============================================================
@@ -1964,12 +1997,16 @@
         $('newLift').style.display = 'none';
       }
       const ses = session($('date').value);
-      if (!ses.extraLifts.includes(lift)) ses.extraLifts.push(lift);
+      // Deleted this one from today's plan? Bring it back with its planned sets.
+      const planIndex = (PLAN[$('date').value]?.exercises || []).findIndex((e, i) => e.lift === lift && ses.hiddenLifts?.includes('p' + i));
+      const key = planIndex >= 0 ? 'p' + planIndex : 'x:' + lift;
+      if (planIndex >= 0) ses.hiddenLifts = ses.hiddenLifts.filter(k => k !== key);
+      else if (!ses.extraLifts.includes(lift)) ses.extraLifts.push(lift);
       saveSessions();
       render();
       // Jump to the new card
-      const cards = $('exercises').children;
-      cards[cards.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const at = buildExercises($('date').value).findIndex(x => x.key === key);
+      $('exercises').children[at]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
     // Changing the date loads that day's workout
@@ -1977,6 +2014,12 @@
     $('todayBtn').addEventListener('click', () => { $('date').value = todayString(); render(); });
     $('prevWeek').addEventListener('click', () => { $('date').value = addDays($('date').value, -7); render(); });
     $('nextWeek').addEventListener('click', () => { $('date').value = addDays($('date').value, 7); render(); });
+
+    // Home chart: switch lifts
+    $('chartLift').addEventListener('change', e => {
+      localStorage.setItem(CHART_LIFT_KEY, e.target.value);
+      renderDashboard();
+    });
 
     // Body weight: on the workout card (any date) and on Home (today)
     $('bw').addEventListener('input', e => {
@@ -2049,7 +2092,13 @@
       }
 
       for (const [date, ses] of Object.entries(data.sessions || {})) {
+        const isNew = !sessions[date];
         const mine = session(date);
+        // Deletions carry over only to days this device has nothing for
+        if (isNew) {
+          if (ses.hiddenLifts) mine.hiddenLifts = [...ses.hiddenLifts];
+          if (ses.hiddenRows)  mine.hiddenRows = structuredClone(ses.hiddenRows);
+        }
         if (!mine.notes && ses.notes) { mine.notes = ses.notes; added.notes++; }
         for (const lift of ses.extraLifts || []) if (!mine.extraLifts.includes(lift)) mine.extraLifts.push(lift);
         for (const [key, n] of Object.entries(ses.extraRows || {})) {
@@ -2141,7 +2190,7 @@
     }
     $('backupNudge').addEventListener('click', () => {
       showView('history');
-      $('backupCard').scrollIntoView({ block: 'start' });
+      window.scrollTo(0, 0);
     });
 
     // ============================================================
