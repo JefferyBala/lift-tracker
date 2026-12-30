@@ -158,6 +158,9 @@
       font-weight: 800;
       justify-self: center;
     }
+    .move-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .move-row button { background: var(--field); color: var(--blue); font-weight: 600; border-radius: 12px; min-height: 44px; }
+    .move-row button:disabled { color: #636366; cursor: default; }
     .delete-ex { background: #3a1d1d; color: var(--red); font-weight: 600; border-radius: 999px; padding: 10px 16px; min-height: 44px; }
     .ex-count { color: var(--muted); font-size: 0.85rem; margin-left: auto; }
 
@@ -645,7 +648,7 @@
       </section>
 
       <div id="history"></div>
-      <div class="app-version">Data is stored only on this device · App version 7</div>
+      <div class="app-version">Data is stored only on this device · App version 8</div>
     </section>
   </main>
 
@@ -799,9 +802,10 @@
     //              = plan exercise 0, set row 2.
     //    sessions: per-date changes:
     //              { notes, extraLifts: [], extraRows: {},
-    //                hiddenLifts: [], hiddenRows: {} }
+    //                hiddenLifts: [], hiddenRows: {}, order: [] }
     //              hiddenLifts = plan exercises you deleted that day (["p2"]),
     //              hiddenRows  = sets you deleted ({ "p0": [2] })
+    //              order       = exercise keys in your order, once you move or add one
     //    lifts:    names for the "Add exercise" dropdown
     // ============================================================
     const SETS_KEY     = 'liftTracker.sets';
@@ -1101,6 +1105,12 @@
           .map((row, index) => ({ ...row, index }))
           .filter(row => !hidden.includes(row.index) || loggedRows.includes(row.index));
       }
+
+      // Your order wins; anything not in it goes last
+      if (ses.order) {
+        const place = ex => { const i = ses.order.indexOf(ex.key); return i < 0 ? Infinity : i; };
+        list.sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)));
+      }
       return list;
     }
 
@@ -1129,6 +1139,18 @@
       saveSets();
       saveSessions();
       render();
+    }
+
+    // Swap an exercise with the one above (-1) or below (+1)
+    function moveExercise(ex, by, date) {
+      const order = buildExercises(date).map(x => x.key);
+      const from = order.indexOf(ex.key), to = from + by;
+      if (from < 0 || to < 0 || to >= order.length) return;
+      [order[from], order[to]] = [order[to], order[from]];
+      session(date).order = order;
+      saveSessions();
+      render();
+      $('exercises').children[to].scrollIntoView({ block: 'center' });
     }
 
     function deleteExercise(ex, date) {
@@ -1306,7 +1328,7 @@
       const editBtn = document.createElement('button');
       editBtn.className = 'edit-btn';
       editBtn.textContent = isEditing ? 'Done' : 'Edit';
-      editBtn.setAttribute('aria-label', isEditing ? `Done editing ${ex.lift}` : `Edit ${ex.lift}: delete sets or the exercise`);
+      editBtn.setAttribute('aria-label', isEditing ? `Done editing ${ex.lift}` : `Edit ${ex.lift}: move it, or delete sets or the exercise`);
       editBtn.addEventListener('click', () => { editing = isEditing ? null : editKey; render(); });
       top.append(tags, count, editBtn);
 
@@ -1334,6 +1356,19 @@
         note.className = 'bubble';
         note.textContent = ex.note;
         card.appendChild(note);
+      }
+
+      if (isEditing) {
+        const move = document.createElement('div');
+        move.className = 'move-row';
+        for (const [by, text] of [[-1, '↑ Move up'], [1, '↓ Move down']]) {
+          const btn = document.createElement('button');
+          btn.textContent = text;
+          btn.disabled = by < 0 ? index === 0 : index === total - 1;
+          btn.addEventListener('click', () => moveExercise(ex, by, date));
+          move.appendChild(btn);
+        }
+        card.appendChild(move);
       }
 
       // Column headers
@@ -2033,11 +2068,14 @@
         $('newLift').style.display = 'none';
       }
       const ses = session($('date').value);
+      const before = buildExercises($('date').value).map(x => x.key);
       // Deleted this one from today's plan? Bring it back with its planned sets.
       const planIndex = (PLAN[$('date').value]?.exercises || []).findIndex((e, i) => e.lift === lift && ses.hiddenLifts?.includes('p' + i));
       const key = planIndex >= 0 ? 'p' + planIndex : 'x:' + lift;
       if (planIndex >= 0) ses.hiddenLifts = ses.hiddenLifts.filter(k => k !== key);
       else if (!ses.extraLifts.includes(lift)) ses.extraLifts.push(lift);
+      // A newly added exercise always goes last, wherever the plan had it
+      if (!before.includes(key)) ses.order = [...before, key];
       saveSessions();
       render();
       // Jump to the new card
@@ -2223,6 +2261,7 @@
         if (ses) {     // old deletions and extra rows belonged to the old plan
           delete ses.hiddenLifts;
           delete ses.hiddenRows;
+          delete ses.order;
           for (const k of Object.keys(ses.extraRows || {})) if (/^p\d+$/.test(k)) delete ses.extraRows[k];
         }
         for (const k of Object.keys(drafts)) if (k.startsWith(date + '|p')) delete drafts[k];
@@ -2407,6 +2446,7 @@ Rules:
         if (isNew) {
           if (ses.hiddenLifts) mine.hiddenLifts = [...ses.hiddenLifts];
           if (ses.hiddenRows)  mine.hiddenRows = structuredClone(ses.hiddenRows);
+          if (ses.order)       mine.order = [...ses.order];
         }
         if (!mine.notes && ses.notes) { mine.notes = ses.notes; added.notes++; }
         for (const lift of ses.extraLifts || []) if (!mine.extraLifts.includes(lift)) mine.extraLifts.push(lift);
