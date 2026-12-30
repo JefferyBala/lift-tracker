@@ -31,7 +31,8 @@
       --red: #ff453a;
     }
 
-    * { box-sizing: border-box; }
+    /* manipulation: double-tapping doesn't zoom (scrolling and pinching still work) */
+    * { box-sizing: border-box; touch-action: manipulation; }
 
     body {
       margin: 0;
