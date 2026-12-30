@@ -1995,14 +1995,24 @@
     // ============================================================
     // 8. REST TIMER
     // ============================================================
-    let restEnd = 0, restTotal = 0, restTick = null;
+    // The end time is saved, so the countdown stays right even if the
+    // phone closes the app while you're away.
+    const REST_KEY = 'liftTracker.rest';
+    let restEnd = 0, restTotal = 0, restTick = null, restHide = null;
 
     function startRest(seconds) {
       if (!seconds) return;
       restTotal = seconds;
       restEnd = Date.now() + seconds * 1000;
-      $('restBar').classList.add('show');
+      runRest();
+    }
+
+    // Show the bar and count down to restEnd
+    function runRest() {
+      localStorage.setItem(REST_KEY, JSON.stringify({ end: restEnd, total: restTotal }));
       clearInterval(restTick);
+      clearTimeout(restHide);      // a finished timer must not hide this one
+      $('restBar').classList.add('show');
       restTick = setInterval(tickRest, 250);
       tickRest();
     }
@@ -2011,11 +2021,13 @@
       const left = (restEnd - Date.now()) / 1000;
       if (left <= 0) {
         clearInterval(restTick);
+        clearTimeout(restHide);
+        localStorage.removeItem(REST_KEY);
         $('restLabel').textContent = 'Rest done';
         $('restTime').textContent = 'Go!';
         $('restProgress').style.width = '100%';
         if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-        setTimeout(stopRest, 4000);
+        restHide = setTimeout(stopRest, 4000);
         return;
       }
       $('restLabel').textContent = 'Rest';
@@ -2025,11 +2037,34 @@
 
     function stopRest() {
       clearInterval(restTick);
+      clearTimeout(restHide);
+      localStorage.removeItem(REST_KEY);
       $('restBar').classList.remove('show');
     }
 
-    $('restPlus').addEventListener('click', () => { restEnd += 15000; restTotal += 15; tickRest(); });
-    $('restMinus').addEventListener('click', () => { restEnd -= 15000; tickRest(); });
+    // Pick up a saved countdown when the app opens or comes back to the front.
+    // One that ended over 10 minutes ago is dropped.
+    function resumeRest() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(REST_KEY)); } catch { /* ignore a damaged value */ }
+      if (!saved) return;
+      if (Date.now() - saved.end > 10 * 60 * 1000) { stopRest(); return; }
+      restEnd = saved.end;
+      restTotal = saved.total;
+      runRest();
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeRest(); });
+    window.addEventListener('pageshow', resumeRest);
+
+    $('restPlus').addEventListener('click', () => {
+      // After "Go!", +15s starts a fresh 15 seconds
+      if (restEnd <= Date.now()) { startRest(15); return; }
+      restEnd += 15000; restTotal += 15; runRest();
+    });
+    $('restMinus').addEventListener('click', () => {
+      if (restEnd <= Date.now()) return;
+      restEnd -= 15000; runRest();
+    });
     $('restSkip').addEventListener('click', stopRest);
 
     // ============================================================
